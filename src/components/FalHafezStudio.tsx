@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, RotateCcw, Sparkles } from 'lucide-react';
 import { loadBookPoems } from '../services/corpusService';
 import {
@@ -94,6 +94,17 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
     };
   }, [hafezPoet, ghazaliatBook]);
 
+  const singleLineStyle = useMemo<React.CSSProperties>(() => {
+    if (!revealed) return {};
+    let maxLen = 28;
+    for (const [m1, m2] of revealed.poem.couplets) {
+      if (m1.length > maxLen) maxLen = m1.length;
+      if (m2.length > maxLen) maxLen = m2.length;
+    }
+    const vwFactor = Math.max(2.35, Math.min(3.55, 118 / maxLen));
+    return { fontSize: `min(1.12rem, ${vwFactor.toFixed(2)}vw)` };
+  }, [revealed]);
+
   const revealRandomFal = useCallback(() => {
     if (!ghazals.length) return;
     const poem = ghazals[Math.floor(Math.random() * ghazals.length)];
@@ -174,7 +185,7 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
           <span className="ruby-seal-badge">لسان‌الغیب · تفأل به دیوان حافظ</span>
 
           <div style={{ maxWidth: '30rem' }}>
-            <h1 className="studio-title" style={{ marginBottom: '0.85rem' }}>
+            <h1 className="studio-title" style={{ marginBottom: '0.75rem' }}>
               لحظه‌ای درنگ کنید و نیت خود را در دل بگذرانید
             </h1>
             <p className="studio-desc" style={{ margin: '0 auto' }}>
@@ -220,7 +231,7 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
                 strokeDashoffset={dashOffset}
               />
             </svg>
-            <span style={{ fontFamily: 'var(--font-display)', fontWeight: 900, fontSize: '1.25rem' }}>
+            <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '1.15rem' }}>
               مهر تفأل
             </span>
             <span style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
@@ -240,24 +251,30 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
       ) : (
         <article aria-label={`فال حافظ — ${revealed.poem.title}`}>
           <header className="poem-header">
-            <div className="poem-poet-kicker">تفأل به دیوان خواجه شمس‌الدین محمد حافظ شیرازی</div>
+            <div className="poem-poet-kicker">تفأل به دیوان حافظ شیرازی</div>
             <h1 className="poem-title">{revealed.poem.title}</h1>
-            <div className="poem-meta-strip">
-              <span className="meta-pill meta-pill-ruby">
+            <div className="poem-meta-line">
+              <span className="meta-accent-ruby">
                 شاهد فال: بیت {toPersianDigits(revealed.shahedIndex + 1)}
               </span>
               {revealed.poem.meter_hint && (
-                <span className="meta-pill meta-pill-jade">
-                  وزن: {revealed.poem.meter_hint.meter_name}
-                </span>
+                <>
+                  <span className="meta-sep">·</span>
+                  <span className="meta-accent-jade">
+                    وزن: {revealed.poem.meter_hint.meter_name}
+                  </span>
+                </>
               )}
-              {revealed.poem.themes.map((t) => (
-                <span key={t} className="meta-pill">{t}</span>
-              ))}
+              {revealed.poem.themes.length > 0 && (
+                <>
+                  <span className="meta-sep">·</span>
+                  <span>{revealed.poem.themes.join('، ')}</span>
+                </>
+              )}
             </div>
           </header>
 
-          <div className="couplets-sheet">
+          <div className="couplets-sheet" style={singleLineStyle}>
             {revealed.poem.couplets.map(([m1, m2], idx) => (
               <div
                 key={idx}
@@ -268,7 +285,7 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
                 </span>
                 <p className="hemistich">{m1}</p>
                 <span className="couplet-ornament" aria-hidden="true">❖</span>
-                <p className="hemistich hemistich-second">{m2}</p>
+                <p className="hemistich">{m2}</p>
               </div>
             ))}
           </div>
@@ -282,8 +299,8 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 fontFamily: 'var(--font-display)',
-                fontWeight: 900,
-                fontSize: '1.05rem',
+                fontWeight: 700,
+                fontSize: '1rem',
                 color: 'var(--accent-jade)',
               }}
               onClick={() => setInterpretationOpen((prev) => !prev)}
@@ -293,7 +310,7 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
             </button>
 
             {interpretationOpen && (
-              <div style={{ marginTop: '1rem', lineHeight: 2, fontSize: '0.94rem', color: 'var(--ink-secondary)' }}>
+              <div style={{ marginTop: '1rem', lineHeight: 2, fontSize: 'var(--text-sm)', color: 'var(--ink-secondary)' }}>
                 {aiFal ? (
                   <>
                     <p style={{ margin: '0 0 0.75rem' }}>{aiFal.interpretation}</p>
@@ -302,7 +319,7 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
                         {aiFal.guidance}
                       </p>
                     )}
-                    <span className="meta-pill meta-pill-jade">
+                    <span style={{ fontSize: 'var(--text-xs)', color: 'var(--accent-jade)' }}>
                       {aiFal.cached ? 'تعبیر هوشمند (کش‌شده در شیت)' : 'تعبیر تفصیلی هوشمند (GAS)'}
                     </span>
                   </>
@@ -345,7 +362,7 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
               onClick={() => setRevealed(null)}
             >
               <RotateCcw size={14} />
-              <span>نیت تازه و تفأل دوباره</span>
+              <span>تفأل دوباره</span>
             </button>
 
             {hafezPoet && ghazaliatBook && (
@@ -361,7 +378,7 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
                   )
                 }
               >
-                <span>گشودن در قرائت‌خانه و ساخت کارت شعر</span>
+                <span>قرائت کامل و کارت شعر</span>
                 <ArrowLeft size={14} />
               </button>
             )}

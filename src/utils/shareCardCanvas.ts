@@ -9,67 +9,62 @@ const LAYOUT_DIMENSIONS: Record<ShareCardLayout, { width: number; height: number
 
 const PALETTE_TOKENS: Record<
   ShareCardPalette,
-  { bg: string; ink: string; muted: string; hairline: string; seal: string }
+  { bg: string; ink: string; muted: string; hairline: string; accent: string }
 > = {
   paper: {
     bg: '#d9d2c2',
     ink: '#1e1b18',
     muted: '#5a544a',
     hairline: '#2e4e43',
-    seal: '#732229',
+    accent: '#732229',
   },
   cypress: {
     bg: '#2e4e43',
     ink: '#e3ddd0',
-    muted: '#b5c4bc',
+    muted: '#b9c9c1',
     hairline: '#89a89b',
-    seal: '#d9d2c2',
+    accent: '#d9d2c2',
   },
   pomegranate: {
     bg: '#732229',
     ink: '#e3ddd0',
-    muted: '#d8b7b9',
+    muted: '#dfc1c3',
     hairline: '#c4bba7',
-    seal: '#d9d2c2',
+    accent: '#d9d2c2',
   },
 };
-
-function wrapRtlLines(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-): string[] {
-  const words = text.trim().split(/\s+/);
-  if (!words.length) return [];
-  const lines: string[] = [];
-  let current = words[0];
-
-  for (let i = 1; i < words.length; i++) {
-    const candidate = `${current} ${words[i]}`;
-    if (ctx.measureText(candidate).width <= maxWidth) {
-      current = candidate;
-    } else {
-      lines.push(current);
-      current = words[i];
-    }
-  }
-  lines.push(current);
-  return lines;
-}
 
 async function ensureLocalCanvasFontsLoaded(): Promise<void> {
   if (!document.fonts) return;
   try {
     await Promise.all([
-      document.fonts.load("300 24px 'Shazde'"),
-      document.fonts.load("400 48px 'Shazde'"),
-      document.fonts.load("700 32px 'Shazde'"),
-      document.fonts.load("900 28px 'Shazde'"),
+      document.fonts.load("300 26px 'Shazde'"),
+      document.fonts.load("400 32px 'Shazde'"),
+      document.fonts.load("700 54px 'Shazde'"),
     ]);
     await document.fonts.ready;
   } catch {
     await document.fonts.ready;
   }
+}
+
+/** Auto-fit font size so each hemistich renders crisply on a single line. */
+function fitSingleLineFontSize(
+  ctx: CanvasRenderingContext2D,
+  lines: string[],
+  startPx: number,
+  maxWidth: number,
+  fontWeight: number,
+): number {
+  let px = startPx;
+  const minPx = 22;
+  while (px > minPx) {
+    ctx.font = `${fontWeight} ${px}px 'Shazde', Georgia, serif`;
+    const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    if (widest <= maxWidth) break;
+    px -= 2;
+  }
+  return px;
 }
 
 export async function renderShareCardDataUrl(
@@ -95,9 +90,9 @@ export async function renderShareCardDataUrl(
   ctx.fillStyle = colors.bg;
   ctx.fillRect(0, 0, width, height);
 
-  // 2. Subtle deterministic paper grain speckles
+  // 2. Subtle deterministic paper grain
   ctx.save();
-  ctx.globalAlpha = 0.035;
+  ctx.globalAlpha = 0.032;
   ctx.fillStyle = colors.ink;
   let seed = 42;
   const nextRand = () => {
@@ -105,13 +100,11 @@ export async function renderShareCardDataUrl(
     return seed / 4294967296;
   };
   for (let i = 0; i < 4200; i++) {
-    const x = nextRand() * width;
-    const y = nextRand() * height;
-    ctx.fillRect(x, y, 2, 2);
+    ctx.fillRect(nextRand() * width, nextRand() * height, 2, 2);
   }
   ctx.restore();
 
-  // 3. Double Hairline Manuscript Frame (جدول‌کشی مدرن)
+  // 3. Double Hairline Manuscript Frame (NO top logo box)
   const padOuter = Math.round(Math.min(width, height) * 0.055);
   const padInner = padOuter + 14;
 
@@ -125,8 +118,8 @@ export async function renderShareCardDataUrl(
   ctx.globalAlpha = 1;
 
   // Geometric corner ticks
-  const tick = 18;
-  ctx.strokeStyle = colors.seal;
+  const tick = 16;
+  ctx.strokeStyle = colors.accent;
   ctx.lineWidth = 2;
   const corners: Array<[number, number, number, number]> = [
     [padOuter, padOuter, 1, 1],
@@ -142,81 +135,58 @@ export async function renderShareCardDataUrl(
     ctx.stroke();
   }
 
-  // 4. Top Editorial Seal Mark (مهر)
-  const sealSize = 54;
-  const sealY = padInner + 64;
-  ctx.strokeStyle = colors.seal;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(width / 2 - sealSize / 2, sealY - sealSize / 2, sealSize, sealSize);
+  // 4. Centered Single-Line Verse (Bold 700 — noticeably bolder than attribution)
+  const m1 = toPersianDigits(subject.m1.trim());
+  const m2 = subject.m2 ? toPersianDigits(subject.m2.trim()) : '';
+  const verseLines = m2 ? [m1, m2] : [m1];
+
+  const baseFontPx = layout === 'wallpaper' ? 58 : layout === 'story' ? 50 : 46;
+  const desiredPx = Math.round(baseFontPx * fontScale);
+  const maxTextWidth = width - padInner * 2 - 110;
+  const verseFontPx = fitSingleLineFontSize(ctx, verseLines, desiredPx, maxTextWidth, 700);
+  const verseGap = Math.round(verseFontPx * 1.9);
+
+  // Attribution text positioned directly one line below the couplet (lighter weight 300/400)
+  const metaFontPx = Math.max(20, Math.round(verseFontPx * 0.56));
+  const attributionGap = Math.round(verseFontPx * 1.45);
+  const attributionLine = subject.poemTitle
+    ? `${subject.poetName}  ·  ${toPersianDigits(subject.poemTitle)}`
+    : subject.poetName;
+
+  const totalBlockHeight =
+    (verseLines.length - 1) * verseGap + attributionGap;
+  let cursorY = Math.round(height / 2 - totalBlockHeight / 2);
 
   ctx.direction = 'rtl';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = colors.seal;
-  ctx.font = `900 28px 'Shazde', Georgia, serif`;
-  ctx.fillText('ش', width / 2, sealY + 2);
 
-  // 5. Verse Typography (Centered Classical Composition)
-  const baseFontPx =
-    layout === 'wallpaper' ? 56 : layout === 'story' ? 52 : 46;
-  const verseFontPx = Math.round(baseFontPx * fontScale);
-  const lineHeightPx = Math.round(verseFontPx * 1.95);
-  const maxTextWidth = width - padInner * 2 - 120;
-
-  ctx.font = `400 ${verseFontPx}px 'Shazde', Georgia, serif`;
+  // Draw hemistichs in Shazde Bold (700)
+  ctx.font = `700 ${verseFontPx}px 'Shazde', Georgia, serif`;
   ctx.fillStyle = colors.ink;
+  ctx.fillText(m1, width / 2, cursorY);
 
-  const lines1 = wrapRtlLines(ctx, toPersianDigits(subject.m1), maxTextWidth);
-  const lines2 = subject.m2 ? wrapRtlLines(ctx, toPersianDigits(subject.m2), maxTextWidth) : [];
-
-  const ornamentGap = lines2.length ? Math.round(verseFontPx * 1.15) : 0;
-  const totalTextHeight =
-    (lines1.length + lines2.length) * lineHeightPx + ornamentGap;
-  let cursorY = height / 2 - totalTextHeight / 2 + lineHeightPx / 2;
-
-  for (const line of lines1) {
-    ctx.fillText(line, width / 2, cursorY);
-    cursorY += lineHeightPx;
+  if (m2) {
+    cursorY += verseGap;
+    ctx.fillText(m2, width / 2, cursorY);
   }
 
-  if (lines2.length) {
-    ctx.save();
-    ctx.fillStyle = colors.seal;
-    ctx.globalAlpha = 0.7;
-    ctx.font = `400 ${Math.round(verseFontPx * 0.45)}px 'Shazde', serif`;
-    ctx.fillText('❖', width / 2, cursorY - lineHeightPx * 0.2 + ornamentGap * 0.35);
-    ctx.restore();
-
-    cursorY += ornamentGap;
-    ctx.font = `400 ${verseFontPx}px 'Shazde', Georgia, serif`;
-    ctx.fillStyle = colors.ink;
-    for (const line of lines2) {
-      ctx.fillText(line, width / 2, cursorY);
-      cursorY += lineHeightPx;
-    }
-  }
-
-  // 6. Poet Signature & Persian-Numeral Attribution
-  const footerY = height - padInner - 84;
-  ctx.strokeStyle = colors.hairline;
-  ctx.globalAlpha = 0.5;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(width / 2 - 90, footerY - 38);
-  ctx.lineTo(width / 2 + 90, footerY - 38);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-
-  ctx.fillStyle = colors.ink;
-  ctx.font = `700 ${Math.round(verseFontPx * 0.62)}px 'Shazde', sans-serif`;
-  ctx.fillText(subject.poetName, width / 2, footerY);
-
-  const subCaption = subject.poemTitle
-    ? `${toPersianDigits(subject.poemTitle)} · بیت ${toPersianDigits(subject.coupletIndex + 1)}`
-    : `بیت ${toPersianDigits(subject.coupletIndex + 1)}`;
+  // Draw poet name & poem info directly one line below the verse (lighter weight 300)
+  cursorY += attributionGap;
   ctx.fillStyle = colors.muted;
-  ctx.font = `300 ${Math.round(verseFontPx * 0.42)}px 'Shazde', sans-serif`;
-  ctx.fillText(subCaption, width / 2, footerY + 42);
+  ctx.font = `300 ${metaFontPx}px 'Shazde', sans-serif`;
+  ctx.fillText(attributionLine, width / 2, cursorY);
+
+  // 5. Site URL cleanly at the bottom of the card (artorki.github.io/poems)
+  const footerY = height - padInner - 48;
+  ctx.save();
+  ctx.direction = 'ltr';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = colors.muted;
+  ctx.globalAlpha = 0.78;
+  ctx.font = `300 ${Math.max(18, Math.round(baseFontPx * 0.42))}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
+  ctx.fillText('artorki.github.io/poems', width / 2, footerY);
+  ctx.restore();
 
   return canvas.toDataURL('image/png');
 }

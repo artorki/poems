@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 
 export type AppRoute =
   | { view: 'home' }
+  | { view: 'poet-books'; poetSlug: string }
+  | { view: 'book-poems'; poetSlug: string; bookSlug: string }
   | {
       view: 'reader';
       poetSlug: string;
       bookSlug?: string;
-      poemId?: string;
+      poemId: string;
       coupletIndex?: number;
     }
   | { view: 'search' }
@@ -24,7 +26,8 @@ function parseHash(hash: string): AppRoute {
   const [pathPart, queryPart] = raw.split('?');
   const params = new URLSearchParams(queryPart ?? '');
   const bParam = params.get('b');
-  const coupletIndex = bParam !== null && !Number.isNaN(Number(bParam)) ? Number(bParam) : undefined;
+  const coupletIndex =
+    bParam !== null && !Number.isNaN(Number(bParam)) ? Number(bParam) : undefined;
 
   const parts = pathPart.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
   const head = parts[0];
@@ -45,12 +48,25 @@ function parseHash(hash: string): AppRoute {
   }
 
   if (head === 'poet' && parts[1]) {
+    if (parts[2] && parts[3]) {
+      return {
+        view: 'reader',
+        poetSlug: parts[1],
+        bookSlug: parts[2],
+        poemId: parts[3],
+        coupletIndex,
+      };
+    }
+    if (parts[2]) {
+      return {
+        view: 'book-poems',
+        poetSlug: parts[1],
+        bookSlug: parts[2],
+      };
+    }
     return {
-      view: 'reader',
+      view: 'poet-books',
       poetSlug: parts[1],
-      bookSlug: parts[2] || undefined,
-      poemId: parts[3] || undefined,
-      coupletIndex,
     };
   }
 
@@ -81,6 +97,7 @@ export function useHashRouter() {
   useEffect(() => {
     const onHashChange = () => {
       setRoute(parseHash(window.location.hash));
+      window.scrollTo({ top: 0 });
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -97,12 +114,22 @@ export function useHashRouter() {
     [],
   );
 
+  const navigateToPoet = useCallback((poetSlug: string) => {
+    window.location.hash = buildPoetHash(poetSlug);
+  }, []);
+
+  const navigateToBook = useCallback((poetSlug: string, bookSlug: string) => {
+    window.location.hash = buildPoetHash(poetSlug, bookSlug);
+  }, []);
+
   const navigateToPoem = useCallback(
     (poetSlug: string, bookSlug?: string, poemId?: string, coupletIndex?: number) => {
-      if (bookSlug) {
+      if (bookSlug && poemId) {
         window.location.hash = buildPoetHash(poetSlug, bookSlug, poemId, coupletIndex);
       } else if (poemId) {
         window.location.hash = buildPoemDeepLink(poetSlug, poemId, coupletIndex);
+      } else if (bookSlug) {
+        window.location.hash = buildPoetHash(poetSlug, bookSlug);
       } else {
         window.location.hash = buildPoetHash(poetSlug);
       }
@@ -110,5 +137,12 @@ export function useHashRouter() {
     [],
   );
 
-  return { route, navigateHome, navigateSection, navigateToPoem };
+  return {
+    route,
+    navigateHome,
+    navigateSection,
+    navigateToPoet,
+    navigateToBook,
+    navigateToPoem,
+  };
 }

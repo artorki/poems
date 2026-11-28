@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Search, Sparkles } from 'lucide-react';
 import { loadDailyFeaturedCouplet } from '../services/corpusService';
 import type { BookMeta, CorpusManifest, PoemRecord, PoetMeta } from '../types/corpus';
-import { getDailySeed, normalizePersian, toPersianDigits } from '../utils/persian';
+import { getDailySeed, includesPersianLoose, toPersianDigits } from '../utils/persian';
 
 interface EditorialHomeProps {
   manifest: CorpusManifest;
-  onOpenPoet: (poetSlug: string, bookSlug?: string, poemId?: string) => void;
+  onOpenPoetBooks: (poetSlug: string) => void;
+  onOpenPoem: (poetSlug: string, bookSlug: string, poemId: string) => void;
   onOpenCommandPalette: () => void;
 }
 
@@ -39,7 +40,8 @@ function matchesEraGroup(era: string, group: EraGroupId): boolean {
 
 export function EditorialHome({
   manifest,
-  onOpenPoet,
+  onOpenPoetBooks,
+  onOpenPoem,
   onOpenCommandPalette,
 }: EditorialHomeProps) {
   const [daily, setDaily] = useState<DailyFeature | null>(null);
@@ -53,23 +55,20 @@ export function EditorialHome({
       .then((res) => {
         if (active && res) setDaily(res);
       })
-      .catch(() => {
-        // Non-blocking: home ledger remains fully usable
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, [manifest]);
 
   const filteredPoets = useMemo(() => {
-    const norm = normalizePersian(ledgerQuery);
     return manifest.poets.filter((poet) => {
       if (!matchesEraGroup(poet.era, eraGroup)) return false;
-      if (!norm) return true;
+      if (!ledgerQuery.trim()) return true;
       return (
-        normalizePersian(poet.name).includes(norm) ||
-        normalizePersian(poet.era).includes(norm) ||
-        normalizePersian(poet.bio_short).includes(norm)
+        includesPersianLoose(poet.name, ledgerQuery) ||
+        includesPersianLoose(poet.era, ledgerQuery) ||
+        includesPersianLoose(poet.bio_short, ledgerQuery)
       );
     });
   }, [manifest.poets, eraGroup, ledgerQuery]);
@@ -104,12 +103,12 @@ export function EditorialHome({
           </div>
         </div>
 
-        {/* Featured Daily Couplet with Lacquer Ruby Seal Typography */}
+        {/* Featured Daily Couplet — centered & single-line */}
         <article className="daily-couplet-panel" aria-label="بیت برگزیدهٔ روز">
           <div className="daily-header">
             <span className="ruby-seal-badge">
               <Sparkles size={13} aria-hidden="true" />
-              مهر روز · بیت برگزیده
+              بیت برگزیدهٔ روز
             </span>
             <button
               type="button"
@@ -118,7 +117,7 @@ export function EditorialHome({
             >
               <Search size={14} />
               <span>جستجوی سریع</span>
-              <span className="kbd-chip">/</span>
+              <span className="kbd-chip hide-mobile">/</span>
             </button>
           </div>
 
@@ -126,16 +125,18 @@ export function EditorialHome({
             <>
               <div className="daily-verse-block">
                 <p className="daily-hemistich">{daily.couplet[0]}</p>
-                <p className="daily-hemistich daily-hemistich-second">{daily.couplet[1]}</p>
+                {daily.couplet[1] && (
+                  <p className="daily-hemistich">{daily.couplet[1]}</p>
+                )}
               </div>
               <div className="daily-footer">
                 <div className="daily-attribution">
-                  <strong>{daily.poet.name}</strong> — {daily.book.title} ({daily.poem.title})
+                  <strong>{daily.poet.name}</strong> · {daily.book.title} ({daily.poem.title})
                 </div>
                 <button
                   type="button"
                   className="editorial-btn editorial-btn-ruby"
-                  onClick={() => onOpenPoet(daily.poet.slug, daily.book.slug, daily.poem.id)}
+                  onClick={() => onOpenPoem(daily.poet.slug, daily.book.slug, daily.poem.id)}
                 >
                   <span>قرائت کامل شعر</span>
                   <ArrowLeft size={14} />
@@ -152,7 +153,7 @@ export function EditorialHome({
         </article>
       </section>
 
-      {/* Architectural Typographic Poet Ledger (فهرست سخنوران) */}
+      {/* Architectural Typographic Poet Ledger */}
       <section aria-label="فهرست سخنوران">
         <div className="ledger-section-header">
           <h2 className="ledger-heading">
@@ -218,14 +219,14 @@ export function EditorialHome({
                 type="button"
                 role="listitem"
                 className="ledger-row ledger-row-item"
-                onClick={() => onOpenPoet(poet.slug, poet.books[0]?.slug)}
+                onClick={() => onOpenPoetBooks(poet.slug)}
               >
                 <span className="ledger-index">{toPersianDigits(index + 1)}</span>
                 <span className="ledger-name">{poet.name}</span>
                 <span className="ledger-era">{poet.era}</span>
                 <span className="ledger-bio">{poet.bio_short}</span>
                 <span className="ledger-counts">
-                  {toPersianDigits(poet.poem_count)} شعر · {toPersianDigits(poet.couplet_count)} بیت
+                  {toPersianDigits(poet.books.length)} دفتر · {toPersianDigits(poet.poem_count)} شعر
                 </span>
                 <span className="ledger-arrow" aria-hidden="true">
                   <ArrowLeft size={15} />

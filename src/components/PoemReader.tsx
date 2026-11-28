@@ -4,16 +4,12 @@ import {
   ArrowRight,
   Bookmark,
   BookMarked,
-  BookOpen,
   Check,
   ChevronLeft,
   Copy,
   Image as ImageIcon,
   Maximize2,
   Minimize2,
-  Shuffle,
-  SlidersHorizontal,
-  Sparkles,
 } from 'lucide-react';
 import { buildPoemDeepLink } from '../hooks/useHashRouter';
 import { findBookForPoemId, loadBookPoems } from '../services/corpusService';
@@ -33,18 +29,18 @@ import type {
 } from '../types/corpus';
 import { tokenizeHemistichWithRhyme, toPersianDigits } from '../utils/persian';
 import { MarginaliaPanel, type MarginaliaState } from './MarginaliaPanel';
-import { TocDrawer } from './TocDrawer';
 
 interface PoemReaderProps {
   poet: PoetMeta;
   bookSlug?: string;
-  poemId?: string;
+  poemId: string;
   highlightCoupletIndex?: number;
   settings: ReaderSettings;
   onNavigateHome: () => void;
-  onNavigateToPoem: (poetSlug: string, bookSlug: string, poemId?: string, coupletIndex?: number) => void;
+  onNavigatePoet: (poetSlug: string) => void;
+  onNavigateBook: (poetSlug: string, bookSlug: string) => void;
+  onNavigateToPoem: (poetSlug: string, bookSlug: string, poemId: string, coupletIndex?: number) => void;
   onToggleZen: () => void;
-  onOpenTypography: () => void;
   onOpenShareCard: (subject: ShareCardSubject) => void;
 }
 
@@ -55,9 +51,10 @@ export function PoemReader({
   highlightCoupletIndex,
   settings,
   onNavigateHome,
+  onNavigatePoet,
+  onNavigateBook,
   onNavigateToPoem,
   onToggleZen,
-  onOpenTypography,
   onOpenShareCard,
 }: PoemReaderProps) {
   const [resolvedBookSlug, setResolvedBookSlug] = useState<string | undefined>(bookSlug);
@@ -65,14 +62,11 @@ export function PoemReader({
   const [poems, setPoems] = useState<PoemRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tocOpen, setTocOpen] = useState(false);
 
-  // Phase 4 Linguistic Marginalia & Rhyme Highlighter state
-  const [highlightRhyme, setHighlightRhyme] = useState<boolean>(true);
+  const [highlightRhyme, setHighlightRhyme] = useState<boolean>(false);
   const [marginalia, setMarginalia] = useState<MarginaliaState>({ kind: 'closed' });
   const [activeWordKey, setActiveWordKey] = useState<string | null>(null);
 
-  // Inline Couplet Action Bar state
   const [selectedCoupletIdx, setSelectedCoupletIdx] = useState<number | null>(null);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
@@ -80,11 +74,6 @@ export function PoemReader({
   useEffect(() => {
     if (bookSlug) {
       setResolvedBookSlug(bookSlug);
-      setResolvingBook(false);
-      return;
-    }
-    if (!poemId) {
-      setResolvedBookSlug(poet.books[0]?.slug);
       setResolvingBook(false);
       return;
     }
@@ -151,7 +140,6 @@ export function PoemReader({
 
   const activeIndex = useMemo(() => {
     if (!poems.length) return -1;
-    if (!poemId) return 0;
     const found = poems.findIndex((p) => p.id === poemId);
     return found >= 0 ? found : 0;
   }, [poems, poemId]);
@@ -160,6 +148,23 @@ export function PoemReader({
   const prevPoem = activeIndex > 0 ? poems[activeIndex - 1] : null;
   const nextPoem =
     activeIndex >= 0 && activeIndex < poems.length - 1 ? poems[activeIndex + 1] : null;
+
+  // Compute responsive single-line font scale so the longest hemistich never wraps on mobile
+  const singleLineFontStyle = useMemo<React.CSSProperties>(() => {
+    if (!activePoem || activePoem.form === 'نثر' || activePoem.form === 'شعر نو') {
+      return {};
+    }
+    let maxLen = 28;
+    for (const [m1, m2] of activePoem.couplets) {
+      if (m1.length > maxLen) maxLen = m1.length;
+      if (m2.length > maxLen) maxLen = m2.length;
+    }
+    // Scale viewport-relative vw gently based on max hemistich character count
+    const vwFactor = Math.max(2.35, Math.min(3.55, 118 / maxLen));
+    return {
+      fontSize: `min(${settings.fontSize}rem, ${vwFactor.toFixed(2)}vw)`,
+    };
+  }, [activePoem, settings.fontSize]);
 
   useEffect(() => {
     setSelectedCoupletIdx(null);
@@ -173,7 +178,7 @@ export function PoemReader({
       loading ||
       highlightCoupletIndex === undefined ||
       !activePoem ||
-      (poemId && activePoem.id !== poemId)
+      activePoem.id !== poemId
     ) {
       return;
     }
@@ -390,82 +395,54 @@ export function PoemReader({
 
   return (
     <div className="reader-page">
-      {/* Sticky Minimal Breadcrumb */}
+      {/* Ultra-Clean Breadcrumb Bar (only essential path + Zen toggle) */}
       <div className="reader-breadcrumb-bar">
         <div className="reader-breadcrumb-inner">
           <nav className="breadcrumb-trail" aria-label="مسیر قرائت">
             <button type="button" className="breadcrumb-link" onClick={onNavigateHome}>
-              پیشخوان ادبی
+              پیشخوان
             </button>
-            <ChevronLeft size={14} aria-hidden="true" />
-            <button type="button" className="breadcrumb-link" onClick={() => setTocOpen(true)}>
+            <ChevronLeft size={13} aria-hidden="true" />
+            <button
+              type="button"
+              className="breadcrumb-link"
+              onClick={() => onNavigatePoet(poet.slug)}
+            >
               {poet.name}
             </button>
             {activeBook && (
               <>
-                <ChevronLeft size={14} aria-hidden="true" />
+                <ChevronLeft size={13} aria-hidden="true" />
                 <button
                   type="button"
                   className="breadcrumb-link"
-                  onClick={() => setTocOpen(true)}
+                  onClick={() => onNavigateBook(poet.slug, activeBook.slug)}
                 >
                   {activeBook.title}
                 </button>
               </>
             )}
-            {activePoem && (
-              <>
-                <ChevronLeft size={14} aria-hidden="true" />
-                <span className="breadcrumb-current">{activePoem.title}</span>
-              </>
-            )}
           </nav>
 
-          <div className="reader-toolbar">
-            <button type="button" className="editorial-btn" onClick={() => setTocOpen(true)}>
-              <BookOpen size={14} />
-              <span>فهرست</span>
-            </button>
-            <button
-              type="button"
-              className="editorial-btn"
-              onClick={goRandom}
-              disabled={poems.length <= 1}
-              title="شعر تصادفی (R)"
-            >
-              <Shuffle size={14} />
-              <span className="hide-mobile">تصادفی</span>
-            </button>
-            <button
-              type="button"
-              className="editorial-btn"
-              onClick={onOpenTypography}
-              title="تنظیمات تایپوگرافی"
-            >
-              <SlidersHorizontal size={14} />
-              <span className="hide-mobile">قلم</span>
-            </button>
-            <button
-              type="button"
-              className="editorial-btn"
-              data-active={settings.zenMode}
-              onClick={onToggleZen}
-              title="حالت خلوت (Z)"
-            >
-              <Maximize2 size={14} />
-              <span className="hide-mobile">خلوت</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            className="editorial-btn"
+            data-active={settings.zenMode}
+            onClick={onToggleZen}
+            title="حالت خلوت (Z)"
+          >
+            <Maximize2 size={13} />
+            <span>خلوت</span>
+          </button>
         </div>
       </div>
 
-      {/* Main Workspace: Reading Canvas + Editorial Margin Panel (Desktop) / Bottom Sheet (Mobile) */}
+      {/* Main Workspace */}
       <div className={`reader-workspace${marginaliaOpen ? ' has-marginalia' : ''}`}>
         <main className="reader-canvas">
           {loading ? (
             <div className="editorial-state">
               <h2>در حال گشودن {activeBook?.title ?? poet.name}...</h2>
-              <p>دریافت بخش‌های متنی از گنجینهٔ محلی</p>
             </div>
           ) : error ? (
             <div className="editorial-state">
@@ -479,7 +456,7 @@ export function PoemReader({
             <div className="editorial-state">
               <h2>شعری در این دفتر یافت نشد</h2>
               <button type="button" className="editorial-btn" onClick={onNavigateHome}>
-                بازگشت به پیشخوان ادبی
+                بازگشت به پیشخوان
               </button>
             </div>
           ) : (
@@ -490,52 +467,57 @@ export function PoemReader({
                 </div>
                 <h1 className="poem-title">{activePoem.title}</h1>
 
-                <div className="poem-meta-strip">
-                  <span className="meta-pill">{activePoem.form}</span>
-                  <span className="meta-pill">
-                    {toPersianDigits(activePoem.couplets.length)} بیت
-                  </span>
+                {/* Plain Typographic Metadata Line (NO boxes for pure info) */}
+                <div className="poem-meta-line">
+                  <span>{activePoem.form}</span>
+                  <span className="meta-sep">·</span>
+                  <span>{toPersianDigits(activePoem.couplets.length)} بیت</span>
+
                   {activePoem.meter_hint && (
-                    <span
-                      className="meta-pill meta-pill-jade"
-                      title={activePoem.meter_hint.scansion_pattern}
-                    >
-                      وزن: {activePoem.meter_hint.meter_name}
-                    </span>
-                  )}
-                  {hasRhymeMetadata && (
-                    <button
-                      type="button"
-                      className="meta-pill"
-                      style={{
-                        cursor: 'pointer',
-                        borderColor: highlightRhyme ? 'var(--accent-jade)' : 'var(--border-hairline)',
-                        color: highlightRhyme ? 'var(--accent-jade)' : 'var(--ink-muted)',
-                      }}
-                      onClick={() => setHighlightRhyme((prev) => !prev)}
-                      title="نشانه‌گذاری قافیه (سبز یشمی) و ردیف (عنابی)"
-                    >
-                      <Sparkles size={12} />
-                      <span>
-                        {highlightRhyme ? 'قافیه و ردیف: روشن' : 'قافیه و ردیف: خاموش'}
+                    <>
+                      <span className="meta-sep">·</span>
+                      <span
+                        className="meta-accent-jade"
+                        title={activePoem.meter_hint.scansion_pattern}
+                      >
+                        وزن: {activePoem.meter_hint.meter_name}
                       </span>
-                    </button>
+                    </>
                   )}
+
                   {activePoem.radif && (
-                    <span className="meta-pill meta-pill-ruby">
-                      ردیف: «{activePoem.radif}»
-                    </span>
+                    <>
+                      <span className="meta-sep">·</span>
+                      <span className="meta-accent-ruby">ردیف: «{activePoem.radif}»</span>
+                    </>
                   )}
+
                   {activePoem.qafieh && (
-                    <span className="meta-pill meta-pill-jade">
-                      قافیه: {activePoem.qafieh}
-                    </span>
+                    <>
+                      <span className="meta-sep">·</span>
+                      <span className="meta-accent-jade">قافیه: {activePoem.qafieh}</span>
+                    </>
                   )}
-                  {activePoem.themes.map((theme) => (
-                    <span key={theme} className="meta-pill">
-                      {theme}
-                    </span>
-                  ))}
+
+                  {activePoem.themes.length > 0 && (
+                    <>
+                      <span className="meta-sep">·</span>
+                      <span>{activePoem.themes.join('، ')}</span>
+                    </>
+                  )}
+
+                  {hasRhymeMetadata && (
+                    <>
+                      <span className="meta-sep">·</span>
+                      <button
+                        type="button"
+                        className="meta-action-link"
+                        onClick={() => setHighlightRhyme((prev) => !prev)}
+                      >
+                        {highlightRhyme ? 'لغو رنگ قافیه' : 'نمایش رنگی قافیه'}
+                      </button>
+                    </>
+                  )}
                 </div>
               </header>
 
@@ -549,7 +531,7 @@ export function PoemReader({
                   ))}
                 </div>
               ) : (
-                <div className="couplets-sheet">
+                <div className="couplets-sheet" style={singleLineFontStyle}>
                   {activePoem.couplets.map(([m1, m2], idx) => {
                     const entryId = makeKashkoolId(poet.slug, activePoem.id, idx);
                     const isSaved = savedIds.has(entryId);
@@ -557,7 +539,7 @@ export function PoemReader({
                     const isHighlighted = highlightCoupletIndex === idx;
 
                     return (
-                      <div key={idx} id={`couplet-${idx}`}>
+                      <div key={idx} id={`couplet-${idx}`} className="couplet-wrapper">
                         <div
                           className="couplet-row"
                           data-selected={isSelected}
@@ -566,7 +548,6 @@ export function PoemReader({
                           onClick={() =>
                             setSelectedCoupletIdx((prev) => (prev === idx ? null : idx))
                           }
-                          title="روی هر واژه برای معنی، یا روی بیت برای ابزارها و عروض کلیک کنید"
                         >
                           {settings.showCoupletNumbers && (
                             <span className="couplet-margin-num" aria-hidden="true">
@@ -582,7 +563,7 @@ export function PoemReader({
                               <span className="couplet-ornament" aria-hidden="true">
                                 {settings.showCenterOrnament ? '❖' : ''}
                               </span>
-                              <p className="hemistich hemistich-second">
+                              <p className="hemistich">
                                 {renderTappableHemistich(m2, idx, 'm2', m1, m2, true)}
                               </p>
                             </>
@@ -601,7 +582,7 @@ export function PoemReader({
                               onClick={() => openCoupletAnalysis(idx, m1, m2, false)}
                             >
                               <BookMarked size={13} />
-                              <span>عروض و شرح بیت</span>
+                              <span>عروض و شرح</span>
                             </button>
 
                             <button
@@ -610,7 +591,7 @@ export function PoemReader({
                               onClick={() => handleCopyCouplet(idx, m1, m2)}
                             >
                               {copiedIdx === idx ? <Check size={13} /> : <Copy size={13} />}
-                              <span>{copiedIdx === idx ? 'کپی شد' : 'کپی بیت و پیوند'}</span>
+                              <span>{copiedIdx === idx ? 'کپی شد' : 'کپی بیت'}</span>
                             </button>
 
                             <button
@@ -619,7 +600,7 @@ export function PoemReader({
                               onClick={() => handleToggleKashkool(idx, m1, m2)}
                             >
                               <Bookmark size={13} />
-                              <span>{isSaved ? 'در کشکول' : 'افزودن به کشکول'}</span>
+                              <span>{isSaved ? 'در کشکول' : 'کشکول'}</span>
                             </button>
 
                             <button
@@ -664,7 +645,7 @@ export function PoemReader({
 
                 <span
                   className="reader-footer-center"
-                  style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}
+                  style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-muted)' }}
                 >
                   {toPersianDigits(activeIndex + 1)} از {toPersianDigits(poems.length)}
                 </span>
@@ -684,18 +665,17 @@ export function PoemReader({
 
               <div className="shortcut-legend" aria-hidden="true">
                 <span className="shortcut-pair">
-                  <span className="kbd-chip">←</span> شعر بعدی
+                  <span className="kbd-chip">←</span> بعدی
                 </span>
                 <span className="shortcut-pair">
-                  <span className="kbd-chip">→</span> شعر قبلی
+                  <span className="kbd-chip">→</span> قبلی
                 </span>
                 <span className="shortcut-pair">
-                  <span className="kbd-chip">Z</span> حالت خلوت
+                  <span className="kbd-chip">Z</span> خلوت
                 </span>
                 <span className="shortcut-pair">
-                  <span className="kbd-chip">R</span> شعر تصادفی
+                  <span className="kbd-chip">R</span> تصادفی
                 </span>
-                <span className="shortcut-pair">کلیک روی واژه: معنی · کلیک روی بیت: عروض و کارت</span>
               </div>
             </article>
           )}
@@ -752,19 +732,6 @@ export function PoemReader({
             <ArrowLeft size={14} />
           </button>
         </div>
-      )}
-
-      {activeBook && (
-        <TocDrawer
-          open={tocOpen}
-          poet={poet}
-          activeBook={activeBook}
-          poems={poems}
-          activePoemId={activePoem?.id}
-          onSelectBook={(newBookSlug) => onNavigateToPoem(poet.slug, newBookSlug)}
-          onSelectPoem={(newPoemId) => onNavigateToPoem(poet.slug, activeBook.slug, newPoemId)}
-          onClose={() => setTocOpen(false)}
-        />
       )}
     </div>
   );

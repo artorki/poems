@@ -11,46 +11,58 @@
   --bg-paper: #d9d2c2;
   --bg-elevated: #e3ddd0;
   --bg-recessed: #cfc6b2;
-  --bg-overlay: rgba(30, 27, 24, 0.42);
+  --bg-overlay: rgba(30, 27, 24, 0.44);
 
   /* Hairlines & Editorial Rules (جدول‌کشی ۱ پیکسلی) */
   --border-hairline: #c4bba7;
-  --border-strong: rgba(30, 27, 24, 0.28);
+  --border-strong: rgba(30, 27, 24, 0.26);
 
   /* Ink Hierarchy (WCAG AAA on #d9d2c2) */
   --ink-primary: #1e1b18;
   --ink-secondary: #3f3a33;
   --ink-muted: #5a544a;
 
-  /* Structural Primary Accent (سبز یشمی تیره — WCAG AA 6.10:1 on #d9d2c2) */
+  /* Structural Primary Accent (سبز یشمی تیره — WCAG AA 6.10:1) */
   --accent-jade: #2e4e43;
-  --accent-jade-soft: rgba(46, 78, 67, 0.11);
+  --accent-jade-soft: rgba(46, 78, 67, 0.1);
   --accent-jade-border: rgba(46, 78, 67, 0.34);
 
-  /* Poetic Secondary Accent (عنابی لاکی — WCAG AAA 7.01:1 on #d9d2c2) */
+  /* Poetic Secondary Accent (عنابی لاکی — WCAG AAA 7.01:1) */
   --accent-ruby: #732229;
-  --accent-ruby-soft: rgba(115, 34, 41, 0.1);
+  --accent-ruby-soft: rgba(115, 34, 41, 0.09);
   --accent-ruby-border: rgba(115, 34, 41, 0.34);
 
   /* Paper Grain Texture Opacity */
-  --grain-opacity: 0.032;
+  --grain-opacity: 0.03;
+
+  /* Unified Editorial Typographic Scale */
+  --text-xs: 0.78rem;
+  --text-sm: 0.86rem;
+  --text-base: 0.96rem;
+  --text-lg: 1.15rem;
+  --text-xl: clamp(1.35rem, 2.4vw, 1.75rem);
+  --text-2xl: clamp(1.65rem, 3.2vw, 2.35rem);
+
+  --weight-light: 300;
+  --weight-regular: 400;
+  --weight-bold: 700;
 
   /* Reader Customizable Defaults */
   --reader-font: var(--font-poetry);
   --reader-font-weight: 400;
-  --reader-font-size: 1.25rem;
+  --reader-font-size: 1.12rem;
   --reader-line-height: 2.15;
   --reader-letter-spacing: 0;
 
   /* Editorial Layout Geometry */
-  --max-width-editorial: 78rem;
-  --max-width-reader: 56rem;
-  --topbar-height: 3.5rem;
+  --max-width-editorial: 74rem;
+  --max-width-reader: 54rem;
+  --topbar-height: 3.4rem;
   --transition-tactile: 180ms cubic-bezier(0.22, 1, 0.36, 1);
   --transition-zen: 360ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Night Reading Mode (حالت شب‌خوانی — Inverted from exact same DNA, WCAG AA+ verified) */
+/* Night Reading Mode (حالت شب‌خوانی — WCAG AA+ verified) */
 [data-theme='night'] {
   color-scheme: dark;
 
@@ -70,7 +82,6 @@
   --accent-jade-soft: rgba(111, 163, 143, 0.14);
   --accent-jade-border: rgba(111, 163, 143, 0.38);
 
-  /* Lifted luminous ruby for WCAG AA (>= 5.1:1) on both #141d19 and #1b2621 */
   --accent-ruby: #d9757d;
   --accent-ruby-soft: rgba(179, 69, 78, 0.18);
   --accent-ruby-border: rgba(179, 69, 78, 0.52);
@@ -88,13 +99,13 @@
 [data-font-preset='classical'] {
   --reader-font: var(--font-poetry);
   --reader-font-weight: 400;
-  --reader-letter-spacing: 0.005em;
+  --reader-letter-spacing: 0;
 }
 
 [data-font-preset='calligraphic'] {
   --reader-font: var(--font-display);
   --reader-font-weight: 700;
-  --reader-letter-spacing: 0.01em;
+  --reader-letter-spacing: 0;
 }
 
 /* Base Reset & Editorial Ground */
@@ -117,6 +128,8 @@ body {
   background-color: var(--bg-paper);
   color: var(--ink-primary);
   font-family: var(--font-ui);
+  font-weight: var(--weight-regular);
+  line-height: 1.75;
   font-feature-settings: "ss01" 1, "locl" 1;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -126,7 +139,6 @@ body {
   position: relative;
 }
 
-/* Remove stray browser default blue selection and form accents */
 ::selection {
   background-color: var(--accent-ruby-soft);
   color: var(--ink-primary);
@@ -138,7 +150,7 @@ input[type='range'] {
   accent-color: var(--accent-jade);
 }
 
-/* Subtle SVG Paper-Grain Texture (opacity: 0.03) */
+/* Subtle SVG Paper-Grain Texture */
 body::before {
   content: '';
   position: fixed;
@@ -174,7 +186,6 @@ a {
   outline-offset: 2px;
 }
 
-/* Editorial Utility Classes */
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -191,8 +202,8 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.5rem;
-  height: 1.4rem;
+  min-width: 1.45rem;
+  height: 1.35rem;
   padding: 0 0.35rem;
   font-size: 0.72rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Moon, Search, SlidersHorizontal, Sun } from 'lucide-react';
+import { Menu, Moon, Search, SlidersHorizontal, Sun, X } from 'lucide-react';
+import { BookPoemsView } from './components/BookPoemsView';
 import { CommandPalette } from './components/CommandPalette';
 import { DiscoveryAtlas } from './components/DiscoveryAtlas';
 import { EditorialHome } from './components/EditorialHome';
@@ -7,6 +8,7 @@ import { FalHafezStudio } from './components/FalHafezStudio';
 import { KashkoolView } from './components/KashkoolView';
 import { MoshaerehStudio } from './components/MoshaerehStudio';
 import { PoemReader } from './components/PoemReader';
+import { PoetBooksView } from './components/PoetBooksView';
 import { SearchStudio } from './components/SearchStudio';
 import { ShareCardModal } from './components/ShareCardModal';
 import { TypographyDrawer } from './components/TypographyDrawer';
@@ -16,7 +18,14 @@ import { loadManifest } from './services/corpusService';
 import type { CorpusManifest, SearchResultItem, ShareCardSubject } from './types/corpus';
 
 export function App() {
-  const { route, navigateHome, navigateSection, navigateToPoem } = useHashRouter();
+  const {
+    route,
+    navigateHome,
+    navigateSection,
+    navigateToPoet,
+    navigateToBook,
+    navigateToPoem,
+  } = useHashRouter();
   const { settings, updateSettings, toggleTheme, toggleZenMode, resetSettings } =
     useReaderSettings();
 
@@ -24,6 +33,7 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [menuOpen, setMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [typoOpen, setTypoOpen] = useState(false);
   const [shareSubject, setShareSubject] = useState<ShareCardSubject | null>(null);
@@ -46,7 +56,6 @@ export function App() {
     fetchManifest();
   }, [fetchManifest]);
 
-  // Global keyboard shortcuts: Ctrl+K / '/' for Command Palette, Escape to close modals or exit Zen
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -70,161 +79,129 @@ export function App() {
       }
 
       if (e.key === 'Escape') {
-        if (shareSubject) {
-          setShareSubject(null);
-        } else if (paletteOpen) {
-          setPaletteOpen(false);
-        } else if (typoOpen) {
-          setTypoOpen(false);
-        } else if (settings.zenMode) {
-          updateSettings({ zenMode: false });
-        }
+        if (shareSubject) setShareSubject(null);
+        else if (paletteOpen) setPaletteOpen(false);
+        else if (typoOpen) setTypoOpen(false);
+        else if (menuOpen) setMenuOpen(false);
+        else if (settings.zenMode) updateSettings({ zenMode: false });
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [shareSubject, paletteOpen, typoOpen, settings.zenMode, updateSettings]);
+  }, [shareSubject, paletteOpen, typoOpen, menuOpen, settings.zenMode, updateSettings]);
 
   const activePoet = useMemo(() => {
-    if (!manifest || route.view !== 'reader') return null;
-    return manifest.poets.find((p) => p.slug === route.poetSlug) ?? null;
+    if (!manifest) return null;
+    if (
+      route.view === 'poet-books' ||
+      route.view === 'book-poems' ||
+      route.view === 'reader'
+    ) {
+      return manifest.poets.find((p) => p.slug === route.poetSlug) ?? null;
+    }
+    return null;
   }, [manifest, route]);
+
+  const activeBook = useMemo(() => {
+    if (!activePoet || route.view !== 'book-poems') return null;
+    return activePoet.books.find((b) => b.slug === route.bookSlug) ?? activePoet.books[0] ?? null;
+  }, [activePoet, route]);
 
   const handleSearchSelect = useCallback(
     (item: SearchResultItem) => {
       if (item.kind === 'poet') {
-        const poet = manifest?.poets.find((p) => p.slug === item.poetSlug);
-        navigateToPoem(item.poetSlug, poet?.books[0]?.slug);
+        navigateToPoet(item.poetSlug);
       } else {
         navigateToPoem(item.poetSlug, item.bookSlug, item.poemId);
       }
     },
-    [manifest, navigateToPoem],
+    [navigateToPoet, navigateToPoem],
   );
 
-  // Exit Zen mode when leaving Reader view
   useEffect(() => {
     if (route.view !== 'reader' && settings.zenMode) {
       updateSettings({ zenMode: false });
     }
   }, [route.view, settings.zenMode, updateSettings]);
 
+  const isReaderView = route.view === 'reader';
+
   return (
     <div className={`app-shell${settings.zenMode ? ' zen-active' : ''}`}>
-      {/* Minimal Editorial Topbar */}
+      {/* Clean Editorial Topbar (no [ش] icon; ultra-minimal on Poem Reader page) */}
       <header className="editorial-topbar">
         <div className="topbar-inner">
           <button type="button" className="brand-anchor" onClick={navigateHome}>
-            <span className="brand-seal" aria-hidden="true">
-              ش
-            </span>
-            <span>گنجینهٔ شعر پارسی</span>
+            گنجینهٔ شعر پارسی
           </button>
 
-          <nav className="topbar-nav" aria-label="بخش‌های اصلی">
-            <button
-              type="button"
-              className="nav-tab-btn"
-              data-active={route.view === 'home'}
-              onClick={navigateHome}
-            >
-              پیشخوان
-            </button>
-            <button
-              type="button"
-              className="nav-tab-btn"
-              data-active={route.view === 'search'}
-              onClick={() => navigateSection('search')}
-            >
-              جستجو
-            </button>
-            <button
-              type="button"
-              className="nav-tab-btn"
-              data-active={route.view === 'moshaereh'}
-              onClick={() => navigateSection('moshaereh')}
-            >
-              مشاعره
-            </button>
-            <button
-              type="button"
-              className="nav-tab-btn nav-tab-btn-ruby"
-              data-active={route.view === 'fal'}
-              onClick={() => navigateSection('fal')}
-            >
-              تفأل حافظ
-            </button>
-            <button
-              type="button"
-              className="nav-tab-btn"
-              data-active={route.view === 'discover'}
-              onClick={() => navigateSection('discover')}
-            >
-              اطلس و اتفاقی
-            </button>
-            <button
-              type="button"
-              className="nav-tab-btn"
-              data-active={route.view === 'kashkool'}
-              onClick={() => navigateSection('kashkool')}
-            >
-              کشکول
-            </button>
-          </nav>
+          {/* Show desktop nav tabs on non-reader pages; keep reader page pure & uncluttered */}
+          {!isReaderView && (
+            <nav className="topbar-nav" aria-label="بخش‌های اصلی">
+              <button
+                type="button"
+                className="nav-tab-btn"
+                data-active={route.view === 'home'}
+                onClick={navigateHome}
+              >
+                پیشخوان
+              </button>
+              <button
+                type="button"
+                className="nav-tab-btn"
+                data-active={route.view === 'search'}
+                onClick={() => navigateSection('search')}
+              >
+                جستجو
+              </button>
+              <button
+                type="button"
+                className="nav-tab-btn"
+                data-active={route.view === 'moshaereh'}
+                onClick={() => navigateSection('moshaereh')}
+              >
+                مشاعره
+              </button>
+              <button
+                type="button"
+                className="nav-tab-btn nav-tab-btn-ruby"
+                data-active={route.view === 'fal'}
+                onClick={() => navigateSection('fal')}
+              >
+                تفأل حافظ
+              </button>
+              <button
+                type="button"
+                className="nav-tab-btn"
+                data-active={route.view === 'discover'}
+                onClick={() => navigateSection('discover')}
+              >
+                اطلس و اتفاقی
+              </button>
+              <button
+                type="button"
+                className="nav-tab-btn"
+                data-active={route.view === 'kashkool'}
+                onClick={() => navigateSection('kashkool')}
+              >
+                کشکول
+              </button>
+            </nav>
+          )}
 
           <div className="topbar-actions">
             <button
               type="button"
               className="editorial-btn"
-              onClick={() => setPaletteOpen(true)}
-              aria-label="جستجوی سریع"
+              onClick={() => setMenuOpen(true)}
+              aria-label="گشودن منو"
             >
-              <Search size={14} />
-              <span className="kbd-chip hide-mobile">Ctrl+K</span>
-            </button>
-
-            <button
-              type="button"
-              className="editorial-btn"
-              onClick={() => setTypoOpen(true)}
-              aria-label="تنظیمات تایپوگرافی"
-            >
-              <SlidersHorizontal size={14} />
-            </button>
-
-            <button
-              type="button"
-              className="editorial-btn"
-              onClick={toggleTheme}
-              aria-label={settings.theme === 'paper' ? 'فعال‌سازی شب‌خوانی' : 'بازگشت به حالت کاغذی'}
-            >
-              {settings.theme === 'paper' ? <Moon size={14} /> : <Sun size={14} />}
+              <Menu size={15} />
+              <span>منو</span>
             </button>
           </div>
         </div>
-
-        {/* Mobile Editorial Navigation Strip (<= 760px) */}
-        <nav className="mobile-nav-strip" aria-label="ناوبری موبایل">
-          <button type="button" className="nav-tab-btn" data-active={route.view === 'home'} onClick={navigateHome}>
-            پیشخوان
-          </button>
-          <button type="button" className="nav-tab-btn" data-active={route.view === 'search'} onClick={() => navigateSection('search')}>
-            جستجو
-          </button>
-          <button type="button" className="nav-tab-btn" data-active={route.view === 'moshaereh'} onClick={() => navigateSection('moshaereh')}>
-            مشاعره
-          </button>
-          <button type="button" className="nav-tab-btn nav-tab-btn-ruby" data-active={route.view === 'fal'} onClick={() => navigateSection('fal')}>
-            تفأل حافظ
-          </button>
-          <button type="button" className="nav-tab-btn" data-active={route.view === 'discover'} onClick={() => navigateSection('discover')}>
-            اطلس
-          </button>
-          <button type="button" className="nav-tab-btn" data-active={route.view === 'kashkool'} onClick={() => navigateSection('kashkool')}>
-            کشکول
-          </button>
-        </nav>
       </header>
 
       {/* Main Route View */}
@@ -244,7 +221,8 @@ export function App() {
       ) : route.view === 'home' ? (
         <EditorialHome
           manifest={manifest}
-          onOpenPoet={navigateToPoem}
+          onOpenPoetBooks={navigateToPoet}
+          onOpenPoem={navigateToPoem}
           onOpenCommandPalette={() => setPaletteOpen(true)}
         />
       ) : route.view === 'search' ? (
@@ -257,7 +235,21 @@ export function App() {
         <DiscoveryAtlas manifest={manifest} onOpenPoem={navigateToPoem} />
       ) : route.view === 'kashkool' ? (
         <KashkoolView onOpenPoem={navigateToPoem} onOpenShareCard={setShareSubject} />
-      ) : activePoet ? (
+      ) : route.view === 'poet-books' && activePoet ? (
+        <PoetBooksView
+          poet={activePoet}
+          onNavigateHome={navigateHome}
+          onSelectBook={navigateToBook}
+        />
+      ) : route.view === 'book-poems' && activePoet && activeBook ? (
+        <BookPoemsView
+          poet={activePoet}
+          book={activeBook}
+          onNavigateHome={navigateHome}
+          onNavigatePoet={navigateToPoet}
+          onSelectPoem={navigateToPoem}
+        />
+      ) : route.view === 'reader' && activePoet ? (
         <PoemReader
           poet={activePoet}
           bookSlug={route.bookSlug}
@@ -265,19 +257,162 @@ export function App() {
           highlightCoupletIndex={route.coupletIndex}
           settings={settings}
           onNavigateHome={navigateHome}
+          onNavigatePoet={navigateToPoet}
+          onNavigateBook={navigateToBook}
           onNavigateToPoem={navigateToPoem}
           onToggleZen={toggleZenMode}
-          onOpenTypography={() => setTypoOpen(true)}
           onOpenShareCard={setShareSubject}
         />
       ) : (
         <main className="editorial-state">
-          <h2>سخنور مورد نظر یافت نشد</h2>
-          <p>نشانی درخواستی با هیچ‌یک از سخنوران موجود در گنجینه تطابق ندارد.</p>
+          <h2>صفحهٔ مورد نظر یافت نشد</h2>
+          <p>نشانی درخواستی با هیچ‌یک از سخنوران یا کتاب‌های موجود تطابق ندارد.</p>
           <button type="button" className="editorial-btn" onClick={navigateHome}>
             بازگشت به پیشخوان ادبی
           </button>
         </main>
+      )}
+
+      {/* Subtle Site Footer */}
+      <footer className="site-footer">
+        طراحی و توسعه توسط امینرضا ترکی
+      </footer>
+
+      {/* Unified Menu Drawer (all navigation, search, typography & theme controls in one clean menu) */}
+      {menuOpen && (
+        <div
+          className="drawer-backdrop"
+          data-side="end"
+          role="dialog"
+          aria-modal="true"
+          aria-label="منوی گنجینه"
+          onClick={() => setMenuOpen(false)}
+        >
+          <aside className="drawer-panel" onClick={(e) => e.stopPropagation()}>
+            <header className="drawer-header">
+              <h2 className="drawer-title">منو</h2>
+              <button
+                type="button"
+                className="editorial-btn"
+                onClick={() => setMenuOpen(false)}
+                aria-label="بستن منو"
+              >
+                <X size={15} />
+              </button>
+            </header>
+
+            <div className="drawer-body">
+              <div className="menu-section-label">بخش‌ها</div>
+              <nav className="menu-nav-list" aria-label="ناوبری کامل">
+                <button
+                  type="button"
+                  className="menu-nav-item"
+                  data-active={route.view === 'home'}
+                  onClick={() => {
+                    navigateHome();
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span>پیشخوان ادبی</span>
+                </button>
+                <button
+                  type="button"
+                  className="menu-nav-item"
+                  data-active={route.view === 'search'}
+                  onClick={() => {
+                    navigateSection('search');
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span>جستجوی پیشرفته</span>
+                </button>
+                <button
+                  type="button"
+                  className="menu-nav-item"
+                  data-active={route.view === 'moshaereh'}
+                  onClick={() => {
+                    navigateSection('moshaereh');
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span>تالار مشاعره</span>
+                </button>
+                <button
+                  type="button"
+                  className="menu-nav-item"
+                  data-active={route.view === 'fal'}
+                  onClick={() => {
+                    navigateSection('fal');
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span>تفأل به دیوان حافظ</span>
+                </button>
+                <button
+                  type="button"
+                  className="menu-nav-item"
+                  data-active={route.view === 'discover'}
+                  onClick={() => {
+                    navigateSection('discover');
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span>بیت اتفاقی و اطلس موضوعی</span>
+                </button>
+                <button
+                  type="button"
+                  className="menu-nav-item"
+                  data-active={route.view === 'kashkool'}
+                  onClick={() => {
+                    navigateSection('kashkool');
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span>کشکول شخصی</span>
+                </button>
+              </nav>
+
+              <div className="menu-section-label">ابزارها و تنظیمات نمایش</div>
+              <div className="menu-nav-list">
+                <button
+                  type="button"
+                  className="menu-nav-item"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setPaletteOpen(true);
+                  }}
+                >
+                  <span>جستجوی سریع</span>
+                  <Search size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="menu-nav-item"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setTypoOpen(true);
+                  }}
+                >
+                  <span>تنظیمات قلم، صفحه‌آرایی و سرور GAS</span>
+                  <SlidersHorizontal size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="menu-nav-item"
+                  onClick={() => {
+                    toggleTheme();
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span>
+                    {settings.theme === 'paper' ? 'فعال‌سازی حالت شب‌خوانی' : 'بازگشت به حالت کاغذی'}
+                  </span>
+                  {settings.theme === 'paper' ? <Moon size={15} /> : <Sun size={15} />}
+                </button>
+              </div>
+            </div>
+          </aside>
+        </div>
       )}
 
       {/* Command Palette (Ctrl+K / /) */}
@@ -290,7 +425,7 @@ export function App() {
         />
       )}
 
-      {/* Typography & Reading Mode Drawer */}
+      {/* Typography & Settings Drawer */}
       <TypographyDrawer
         open={typoOpen}
         settings={settings}

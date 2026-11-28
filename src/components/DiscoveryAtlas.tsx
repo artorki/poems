@@ -101,7 +101,6 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
         </div>
       </header>
 
-      {/* Random Poem / Couplet Discovery Stage */}
       <section className="random-stage" data-refreshing={refreshing} aria-label="شعر و بیت اتفاقی">
         <div
           style={{
@@ -144,14 +143,14 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
             <div className="daily-verse-block">
               <p className="daily-hemistich">{randomPick.couplet[0]}</p>
               {randomPick.couplet[1] && (
-                <p className="daily-hemistich daily-hemistich-second">{randomPick.couplet[1]}</p>
+                <p className="daily-hemistich">{randomPick.couplet[1]}</p>
               )}
             </div>
             <div className="daily-footer" style={{ marginTop: '1.1rem' }}>
               <div className="daily-attribution">
-                <strong>{randomPick.poet.name}</strong> — {randomPick.book.title} ({randomPick.poem.title})
+                <strong>{randomPick.poet.name}</strong> · {randomPick.book.title} ({randomPick.poem.title})
                 {randomPick.poem.meter_hint && (
-                  <span style={{ color: 'var(--accent-jade)', marginInlineStart: '0.6rem' }}>
+                  <span style={{ color: 'var(--accent-jade)', marginInlineStart: '0.5rem' }}>
                     · {randomPick.poem.meter_hint.meter_name}
                   </span>
                 )}
@@ -168,7 +167,7 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
                   )
                 }
               >
-                <span>قرائت کامل شعر در متن</span>
+                <span>قرائت کامل شعر</span>
                 <ArrowLeft size={14} />
               </button>
             </div>
@@ -178,7 +177,6 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
         )}
       </section>
 
-      {/* Thematic Atlas (اطلس موضوعی) */}
       <section aria-label="اطلس موضوعی شعر فارسی">
         <div className="ledger-section-header">
           <h2 className="ledger-heading">اطلس موضوعی ادب فارسی</h2>
@@ -214,10 +212,10 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
                   data-active={activeTheme?.id === t.id}
                   onClick={() => setActiveThemeId(t.id)}
                 >
-                  <strong style={{ fontFamily: 'var(--font-display)', fontSize: '1.05rem' }}>
+                  <strong style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '1rem' }}>
                     {t.name}
                   </strong>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--accent-jade)' }}>
+                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--accent-jade)' }}>
                     {toPersianDigits(t.poem_count)} شعر نمایه‌شده
                   </span>
                 </button>
@@ -226,13 +224,8 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
 
             {activeTheme && (
               <div>
-                <div style={{ marginBottom: '1rem', display: 'flex', flexWrap: 'wrap', gap: '0.35rem', alignItems: 'center' }}>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', marginInlineEnd: '0.35rem' }}>
-                    کلیدواژه‌های شاخص:
-                  </span>
-                  {activeTheme.keywords.slice(0, 14).map((kw) => (
-                    <span key={kw} className="tag-chip">{kw}</span>
-                  ))}
+                <div style={{ marginBottom: '1rem', fontSize: 'var(--text-xs)', color: 'var(--ink-muted)', lineHeight: 1.9 }}>
+                  کلیدواژه‌ها: {activeTheme.keywords.slice(0, 14).join('، ')}
                 </div>
 
                 {filteredSamples.length === 0 ? (
@@ -259,7 +252,7 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
                           <ArrowLeft size={13} />
                         </button>
                       </div>
-                      <div style={{ fontFamily: 'var(--font-poetry)', fontSize: '1.06rem' }}>
+                      <div style={{ fontFamily: 'var(--font-poetry)', fontSize: '1.02rem', textAlign: 'center' }}>
                         {sample.b}
                       </div>
                     </article>
