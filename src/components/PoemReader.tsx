@@ -1,0 +1,771 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bookmark,
+  BookMarked,
+  BookOpen,
+  Check,
+  ChevronLeft,
+  Copy,
+  Image as ImageIcon,
+  Maximize2,
+  Minimize2,
+  Shuffle,
+  SlidersHorizontal,
+  Sparkles,
+} from 'lucide-react';
+import { buildPoemDeepLink } from '../hooks/useHashRouter';
+import { findBookForPoemId, loadBookPoems } from '../services/corpusService';
+import {
+  deleteKashkoolEntry,
+  listKashkool,
+  makeKashkoolId,
+  saveKashkoolEntry,
+} from '../services/kashkoolDb';
+import { analyzeCouplet, lookupWordMeaning } from '../services/linguisticService';
+import type {
+  BookMeta,
+  PoemRecord,
+  PoetMeta,
+  ReaderSettings,
+  ShareCardSubject,
+} from '../types/corpus';
+import { tokenizeHemistichWithRhyme, toPersianDigits } from '../utils/persian';
+import { MarginaliaPanel, type MarginaliaState } from './MarginaliaPanel';
+import { TocDrawer } from './TocDrawer';
+
+interface PoemReaderProps {
+  poet: PoetMeta;
+  bookSlug?: string;
+  poemId?: string;
+  highlightCoupletIndex?: number;
+  settings: ReaderSettings;
+  onNavigateHome: () => void;
+  onNavigateToPoem: (poetSlug: string, bookSlug: string, poemId?: string, coupletIndex?: number) => void;
+  onToggleZen: () => void;
+  onOpenTypography: () => void;
+  onOpenShareCard: (subject: ShareCardSubject) => void;
+}
+
+export function PoemReader({
+  poet,
+  bookSlug,
+  poemId,
+  highlightCoupletIndex,
+  settings,
+  onNavigateHome,
+  onNavigateToPoem,
+  onToggleZen,
+  onOpenTypography,
+  onOpenShareCard,
+}: PoemReaderProps) {
+  const [resolvedBookSlug, setResolvedBookSlug] = useState<string | undefined>(bookSlug);
+  const [resolvingBook, setResolvingBook] = useState<boolean>(!bookSlug && Boolean(poemId));
+  const [poems, setPoems] = useState<PoemRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [tocOpen, setTocOpen] = useState(false);
+
+  // Phase 4 Linguistic Marginalia & Rhyme Highlighter state
+  const [highlightRhyme, setHighlightRhyme] = useState<boolean>(true);
+  const [marginalia, setMarginalia] = useState<MarginaliaState>({ kind: 'closed' });
+  const [activeWordKey, setActiveWordKey] = useState<string | null>(null);
+
+  // Inline Couplet Action Bar state
+  const [selectedCoupletIdx, setSelectedCoupletIdx] = useState<number | null>(null);
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (bookSlug) {
+      setResolvedBookSlug(bookSlug);
+      setResolvingBook(false);
+      return;
+    }
+    if (!poemId) {
+      setResolvedBookSlug(poet.books[0]?.slug);
+      setResolvingBook(false);
+      return;
+    }
+    let active = true;
+    setResolvingBook(true);
+    setLoading(true);
+    findBookForPoemId(poet, poemId)
+      .then((res) => {
+        if (active) {
+          setResolvedBookSlug(res ? res.book.slug : poet.books[0]?.slug);
+          setResolvingBook(false);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setResolvedBookSlug(poet.books[0]?.slug);
+          setResolvingBook(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [poet, bookSlug, poemId]);
+
+  const activeBook: BookMeta | undefined = useMemo(() => {
+    return poet.books.find((b) => b.slug === resolvedBookSlug) ?? poet.books[0];
+  }, [poet, resolvedBookSlug]);
+
+  const fetchBook = useCallback(() => {
+    if (resolvingBook || !activeBook) return;
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    loadBookPoems(poet.slug, activeBook)
+      .then((list) => {
+        if (!cancelled) {
+          setPoems(list);
+          setLoading(false);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'خطا در بارگذاری اشعار این دفتر');
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [poet.slug, activeBook, resolvingBook]);
+
+  useEffect(() => {
+    const cleanup = fetchBook();
+    return cleanup;
+  }, [fetchBook]);
+
+  useEffect(() => {
+    listKashkool()
+      .then((items) => setSavedIds(new Set(items.map((i) => i.id))))
+      .catch(() => {});
+  }, []);
+
+  const activeIndex = useMemo(() => {
+    if (!poems.length) return -1;
+    if (!poemId) return 0;
+    const found = poems.findIndex((p) => p.id === poemId);
+    return found >= 0 ? found : 0;
+  }, [poems, poemId]);
+
+  const activePoem = activeIndex >= 0 ? poems[activeIndex] : null;
+  const prevPoem = activeIndex > 0 ? poems[activeIndex - 1] : null;
+  const nextPoem =
+    activeIndex >= 0 && activeIndex < poems.length - 1 ? poems[activeIndex + 1] : null;
+
+  useEffect(() => {
+    setSelectedCoupletIdx(null);
+    setMarginalia({ kind: 'closed' });
+    setActiveWordKey(null);
+  }, [activePoem?.id]);
+
+  useEffect(() => {
+    if (
+      resolvingBook ||
+      loading ||
+      highlightCoupletIndex === undefined ||
+      !activePoem ||
+      (poemId && activePoem.id !== poemId)
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`couplet-${highlightCoupletIndex}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [resolvingBook, loading, activePoem, poemId, highlightCoupletIndex]);
+
+  const goToPoem = useCallback(
+    (target: PoemRecord) => {
+      if (!activeBook) return;
+      onNavigateToPoem(poet.slug, activeBook.slug, target.id);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [poet.slug, activeBook, onNavigateToPoem],
+  );
+
+  const goRandom = useCallback(() => {
+    if (poems.length <= 1) return;
+    let randIdx = Math.floor(Math.random() * poems.length);
+    if (randIdx === activeIndex) {
+      randIdx = (randIdx + 1) % poems.length;
+    }
+    goToPoem(poems[randIdx]);
+  }, [poems, activeIndex, goToPoem]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === 'ArrowLeft' && nextPoem) {
+        e.preventDefault();
+        goToPoem(nextPoem);
+      } else if (e.key === 'ArrowRight' && prevPoem) {
+        e.preventDefault();
+        goToPoem(prevPoem);
+      } else if (e.key.toLowerCase() === 'z' || e.key === 'ظ') {
+        e.preventDefault();
+        onToggleZen();
+      } else if (e.key.toLowerCase() === 'r' || e.key === 'ق') {
+        e.preventDefault();
+        goRandom();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [nextPoem, prevPoem, goToPoem, onToggleZen, goRandom]);
+
+  const handleWordClick = async (
+    e: React.MouseEvent,
+    word: string,
+    wordKey: string,
+    coupletIndex: number,
+    m1: string,
+    m2: string,
+  ) => {
+    e.stopPropagation();
+    const cleaned = word.replace(/[.,،؛:؟!«»"'()[\]{}\-—–…]/g, '').trim();
+    if (!cleaned) return;
+    setActiveWordKey(wordKey);
+    setMarginalia({
+      kind: 'word',
+      word: cleaned,
+      coupletIndex,
+      loading: true,
+      entry: null,
+    });
+    const entry = await lookupWordMeaning(cleaned, `${m1} / ${m2}`, true);
+    setMarginalia({
+      kind: 'word',
+      word: cleaned,
+      coupletIndex,
+      loading: false,
+      entry,
+    });
+  };
+
+  const openCoupletAnalysis = async (
+    idx: number,
+    m1: string,
+    m2: string,
+    useGas: boolean,
+  ) => {
+    if (!activePoem) return;
+    setActiveWordKey(null);
+    setMarginalia({
+      kind: 'couplet',
+      coupletIndex: idx,
+      m1,
+      m2,
+      loading: true,
+      analysis: null,
+    });
+    const analysis = await analyzeCouplet({
+      poemId: activePoem.id,
+      coupletIndex: idx,
+      poetName: poet.name,
+      m1,
+      m2,
+      meterHint: activePoem.meter_hint,
+      themes: activePoem.themes,
+      radif: activePoem.radif,
+      useGas,
+    });
+    setMarginalia({
+      kind: 'couplet',
+      coupletIndex: idx,
+      m1,
+      m2,
+      loading: false,
+      analysis,
+    });
+  };
+
+  const handleCopyCouplet = async (idx: number, m1: string, m2: string) => {
+    if (!activePoem) return;
+    const deepHash = buildPoemDeepLink(poet.slug, activePoem.id, idx);
+    const fullUrl = `${window.location.origin}${window.location.pathname}${deepHash}`;
+    const formatted = `${m1}\n${m2}\n— ${poet.name} (${activePoem.title})\n${fullUrl}`;
+    try {
+      await navigator.clipboard.writeText(formatted);
+      setCopiedIdx(idx);
+      window.setTimeout(() => setCopiedIdx(null), 1800);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleToggleKashkool = async (idx: number, m1: string, m2: string) => {
+    if (!activePoem || !activeBook) return;
+    const entryId = makeKashkoolId(poet.slug, activePoem.id, idx);
+    if (savedIds.has(entryId)) {
+      await deleteKashkoolEntry(entryId);
+      setSavedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(entryId);
+        return next;
+      });
+    } else {
+      await saveKashkoolEntry({
+        id: entryId,
+        poetSlug: poet.slug,
+        poetName: poet.name,
+        bookSlug: activeBook.slug,
+        poemId: activePoem.id,
+        poemTitle: activePoem.title,
+        coupletIndex: idx,
+        m1,
+        m2,
+        tags: activePoem.themes.slice(0, 2),
+        note: '',
+        createdAt: Date.now(),
+      });
+      setSavedIds((prev) => new Set(prev).add(entryId));
+    }
+  };
+
+  const isFreeVerseOrProse = activePoem
+    ? activePoem.form === 'نثر' || activePoem.form === 'شعر نو'
+    : false;
+
+  const hasRhymeMetadata = Boolean(activePoem && (activePoem.radif || activePoem.qafieh));
+  const marginaliaOpen = marginalia.kind !== 'closed' && !settings.zenMode;
+
+  const renderTappableHemistich = (
+    text: string,
+    coupletIdx: number,
+    side: 'm1' | 'm2',
+    m1: string,
+    m2: string,
+    isRhymingLine: boolean,
+  ) => {
+    const tokens = tokenizeHemistichWithRhyme(
+      text,
+      highlightRhyme ? activePoem?.radif ?? '' : '',
+      highlightRhyme ? activePoem?.qafieh ?? '' : '',
+      isRhymingLine,
+    );
+    return tokens.map((tok, wIdx) => {
+      const key = `${coupletIdx}-${side}-${wIdx}`;
+      const isActiveWord = activeWordKey === key;
+      const roleClass =
+        tok.role === 'radif'
+          ? ' radif-highlight'
+          : tok.role === 'qafieh'
+            ? ' qafieh-highlight'
+            : '';
+
+      return (
+        <span key={key}>
+          <span
+            className={`tappable-word${roleClass}${isActiveWord ? ' word-active' : ''}`}
+            onClick={(e) => handleWordClick(e, tok.word, key, coupletIdx, m1, m2)}
+          >
+            {tok.word}
+          </span>
+          {wIdx < tokens.length - 1 ? ' ' : ''}
+        </span>
+      );
+    });
+  };
+
+  return (
+    <div className="reader-page">
+      {/* Sticky Minimal Breadcrumb */}
+      <div className="reader-breadcrumb-bar">
+        <div className="reader-breadcrumb-inner">
+          <nav className="breadcrumb-trail" aria-label="مسیر قرائت">
+            <button type="button" className="breadcrumb-link" onClick={onNavigateHome}>
+              پیشخوان ادبی
+            </button>
+            <ChevronLeft size={14} aria-hidden="true" />
+            <button type="button" className="breadcrumb-link" onClick={() => setTocOpen(true)}>
+              {poet.name}
+            </button>
+            {activeBook && (
+              <>
+                <ChevronLeft size={14} aria-hidden="true" />
+                <button
+                  type="button"
+                  className="breadcrumb-link"
+                  onClick={() => setTocOpen(true)}
+                >
+                  {activeBook.title}
+                </button>
+              </>
+            )}
+            {activePoem && (
+              <>
+                <ChevronLeft size={14} aria-hidden="true" />
+                <span className="breadcrumb-current">{activePoem.title}</span>
+              </>
+            )}
+          </nav>
+
+          <div className="reader-toolbar">
+            <button type="button" className="editorial-btn" onClick={() => setTocOpen(true)}>
+              <BookOpen size={14} />
+              <span>فهرست</span>
+            </button>
+            <button
+              type="button"
+              className="editorial-btn"
+              onClick={goRandom}
+              disabled={poems.length <= 1}
+              title="شعر تصادفی (R)"
+            >
+              <Shuffle size={14} />
+              <span className="hide-mobile">تصادفی</span>
+            </button>
+            <button
+              type="button"
+              className="editorial-btn"
+              onClick={onOpenTypography}
+              title="تنظیمات تایپوگرافی"
+            >
+              <SlidersHorizontal size={14} />
+              <span className="hide-mobile">قلم</span>
+            </button>
+            <button
+              type="button"
+              className="editorial-btn"
+              data-active={settings.zenMode}
+              onClick={onToggleZen}
+              title="حالت خلوت (Z)"
+            >
+              <Maximize2 size={14} />
+              <span className="hide-mobile">خلوت</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Workspace: Reading Canvas + Editorial Margin Panel (Desktop) / Bottom Sheet (Mobile) */}
+      <div className={`reader-workspace${marginaliaOpen ? ' has-marginalia' : ''}`}>
+        <main className="reader-canvas">
+          {loading ? (
+            <div className="editorial-state">
+              <h2>در حال گشودن {activeBook?.title ?? poet.name}...</h2>
+              <p>دریافت بخش‌های متنی از گنجینهٔ محلی</p>
+            </div>
+          ) : error ? (
+            <div className="editorial-state">
+              <h2>خطا در بارگذاری دفتر</h2>
+              <p>{error}</p>
+              <button type="button" className="editorial-btn editorial-btn-ruby" onClick={fetchBook}>
+                تلاش دوباره
+              </button>
+            </div>
+          ) : !activePoem ? (
+            <div className="editorial-state">
+              <h2>شعری در این دفتر یافت نشد</h2>
+              <button type="button" className="editorial-btn" onClick={onNavigateHome}>
+                بازگشت به پیشخوان ادبی
+              </button>
+            </div>
+          ) : (
+            <article aria-label={activePoem.title}>
+              <header className="poem-header">
+                <div className="poem-poet-kicker">
+                  {poet.name} · {activeBook?.title}
+                </div>
+                <h1 className="poem-title">{activePoem.title}</h1>
+
+                <div className="poem-meta-strip">
+                  <span className="meta-pill">{activePoem.form}</span>
+                  <span className="meta-pill">
+                    {toPersianDigits(activePoem.couplets.length)} بیت
+                  </span>
+                  {activePoem.meter_hint && (
+                    <span
+                      className="meta-pill meta-pill-jade"
+                      title={activePoem.meter_hint.scansion_pattern}
+                    >
+                      وزن: {activePoem.meter_hint.meter_name}
+                    </span>
+                  )}
+                  {hasRhymeMetadata && (
+                    <button
+                      type="button"
+                      className="meta-pill"
+                      style={{
+                        cursor: 'pointer',
+                        borderColor: highlightRhyme ? 'var(--accent-jade)' : 'var(--border-hairline)',
+                        color: highlightRhyme ? 'var(--accent-jade)' : 'var(--ink-muted)',
+                      }}
+                      onClick={() => setHighlightRhyme((prev) => !prev)}
+                      title="نشانه‌گذاری قافیه (سبز یشمی) و ردیف (عنابی)"
+                    >
+                      <Sparkles size={12} />
+                      <span>
+                        {highlightRhyme ? 'قافیه و ردیف: روشن' : 'قافیه و ردیف: خاموش'}
+                      </span>
+                    </button>
+                  )}
+                  {activePoem.radif && (
+                    <span className="meta-pill meta-pill-ruby">
+                      ردیف: «{activePoem.radif}»
+                    </span>
+                  )}
+                  {activePoem.qafieh && (
+                    <span className="meta-pill meta-pill-jade">
+                      قافیه: {activePoem.qafieh}
+                    </span>
+                  )}
+                  {activePoem.themes.map((theme) => (
+                    <span key={theme} className="meta-pill">
+                      {theme}
+                    </span>
+                  ))}
+                </div>
+              </header>
+
+              {isFreeVerseOrProse ? (
+                <div className="freeverse-sheet">
+                  {activePoem.couplets.map(([m1, m2], idx) => (
+                    <div key={idx}>
+                      {m1 && <p className="freeverse-line">{m1}</p>}
+                      {m2 && <p className="freeverse-line">{m2}</p>}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="couplets-sheet">
+                  {activePoem.couplets.map(([m1, m2], idx) => {
+                    const entryId = makeKashkoolId(poet.slug, activePoem.id, idx);
+                    const isSaved = savedIds.has(entryId);
+                    const isSelected = selectedCoupletIdx === idx;
+                    const isHighlighted = highlightCoupletIndex === idx;
+
+                    return (
+                      <div key={idx} id={`couplet-${idx}`}>
+                        <div
+                          className="couplet-row"
+                          data-selected={isSelected}
+                          data-highlighted={isHighlighted}
+                          style={{ cursor: 'pointer' }}
+                          onClick={() =>
+                            setSelectedCoupletIdx((prev) => (prev === idx ? null : idx))
+                          }
+                          title="روی هر واژه برای معنی، یا روی بیت برای ابزارها و عروض کلیک کنید"
+                        >
+                          {settings.showCoupletNumbers && (
+                            <span className="couplet-margin-num" aria-hidden="true">
+                              {toPersianDigits(idx + 1)}
+                            </span>
+                          )}
+
+                          {m2 ? (
+                            <>
+                              <p className="hemistich">
+                                {renderTappableHemistich(m1, idx, 'm1', m1, m2, idx === 0)}
+                              </p>
+                              <span className="couplet-ornament" aria-hidden="true">
+                                {settings.showCenterOrnament ? '❖' : ''}
+                              </span>
+                              <p className="hemistich hemistich-second">
+                                {renderTappableHemistich(m2, idx, 'm2', m1, m2, true)}
+                              </p>
+                            </>
+                          ) : (
+                            <p className="hemistich hemistich-single">
+                              {renderTappableHemistich(m1, idx, 'm1', m1, '', false)}
+                            </p>
+                          )}
+                        </div>
+
+                        {isSelected && (
+                          <div className="couplet-inline-bar" role="toolbar" aria-label="ابزار بیت">
+                            <button
+                              type="button"
+                              className="editorial-btn"
+                              onClick={() => openCoupletAnalysis(idx, m1, m2, false)}
+                            >
+                              <BookMarked size={13} />
+                              <span>عروض و شرح بیت</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              className="editorial-btn"
+                              onClick={() => handleCopyCouplet(idx, m1, m2)}
+                            >
+                              {copiedIdx === idx ? <Check size={13} /> : <Copy size={13} />}
+                              <span>{copiedIdx === idx ? 'کپی شد' : 'کپی بیت و پیوند'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              className={`editorial-btn${isSaved ? ' editorial-btn-ruby' : ''}`}
+                              onClick={() => handleToggleKashkool(idx, m1, m2)}
+                            >
+                              <Bookmark size={13} />
+                              <span>{isSaved ? 'در کشکول' : 'افزودن به کشکول'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              className="editorial-btn"
+                              onClick={() =>
+                                onOpenShareCard({
+                                  poetSlug: poet.slug,
+                                  poetName: poet.name,
+                                  bookSlug: activeBook?.slug ?? '',
+                                  poemId: activePoem.id,
+                                  poemTitle: activePoem.title,
+                                  coupletIndex: idx,
+                                  m1,
+                                  m2,
+                                })
+                              }
+                            >
+                              <ImageIcon size={13} />
+                              <span>کارت شعر</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <nav className="reader-footer-nav" aria-label="جابه‌جایی میان اشعار">
+                <button
+                  type="button"
+                  className="nav-poem-btn nav-poem-next"
+                  disabled={!prevPoem}
+                  onClick={() => prevPoem && goToPoem(prevPoem)}
+                >
+                  <ArrowRight size={15} />
+                  <span className="nav-poem-label">
+                    {prevPoem ? prevPoem.title : 'آغاز دفتر'}
+                  </span>
+                </button>
+
+                <span
+                  className="reader-footer-center"
+                  style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}
+                >
+                  {toPersianDigits(activeIndex + 1)} از {toPersianDigits(poems.length)}
+                </span>
+
+                <button
+                  type="button"
+                  className="nav-poem-btn nav-poem-prev"
+                  disabled={!nextPoem}
+                  onClick={() => nextPoem && goToPoem(nextPoem)}
+                >
+                  <span className="nav-poem-label">
+                    {nextPoem ? nextPoem.title : 'پایان دفتر'}
+                  </span>
+                  <ArrowLeft size={15} />
+                </button>
+              </nav>
+
+              <div className="shortcut-legend" aria-hidden="true">
+                <span className="shortcut-pair">
+                  <span className="kbd-chip">←</span> شعر بعدی
+                </span>
+                <span className="shortcut-pair">
+                  <span className="kbd-chip">→</span> شعر قبلی
+                </span>
+                <span className="shortcut-pair">
+                  <span className="kbd-chip">Z</span> حالت خلوت
+                </span>
+                <span className="shortcut-pair">
+                  <span className="kbd-chip">R</span> شعر تصادفی
+                </span>
+                <span className="shortcut-pair">کلیک روی واژه: معنی · کلیک روی بیت: عروض و کارت</span>
+              </div>
+            </article>
+          )}
+        </main>
+
+        {marginaliaOpen && (
+          <MarginaliaPanel
+            state={marginalia}
+            onClose={() => {
+              setMarginalia({ kind: 'closed' });
+              setActiveWordKey(null);
+            }}
+            onRequestAiCouplet={
+              marginalia.kind === 'couplet'
+                ? () =>
+                    openCoupletAnalysis(
+                      marginalia.coupletIndex,
+                      marginalia.m1,
+                      marginalia.m2,
+                      true,
+                    )
+                : undefined
+            }
+          />
+        )}
+      </div>
+
+      {settings.zenMode && (
+        <div className="zen-floating-bar" aria-label="کنترل‌های حالت خلوت">
+          <button
+            type="button"
+            className="editorial-btn"
+            disabled={!prevPoem}
+            onClick={() => prevPoem && goToPoem(prevPoem)}
+            title="شعر قبلی (→)"
+          >
+            <ArrowRight size={14} />
+          </button>
+          <button
+            type="button"
+            className="editorial-btn editorial-btn-ruby"
+            onClick={onToggleZen}
+          >
+            <Minimize2 size={14} />
+            <span>خروج از خلوت</span>
+          </button>
+          <button
+            type="button"
+            className="editorial-btn"
+            disabled={!nextPoem}
+            onClick={() => nextPoem && goToPoem(nextPoem)}
+            title="شعر بعدی (←)"
+          >
+            <ArrowLeft size={14} />
+          </button>
+        </div>
+      )}
+
+      {activeBook && (
+        <TocDrawer
+          open={tocOpen}
+          poet={poet}
+          activeBook={activeBook}
+          poems={poems}
+          activePoemId={activePoem?.id}
+          onSelectBook={(newBookSlug) => onNavigateToPoem(poet.slug, newBookSlug)}
+          onSelectPoem={(newPoemId) => onNavigateToPoem(poet.slug, activeBook.slug, newPoemId)}
+          onClose={() => setTocOpen(false)}
+        />
+      )}
+    </div>
+  );
+}

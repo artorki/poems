@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Python virtual environment & caches
+.venv/
+__pycache__/
+*.py[cod]
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Environment files
+.env*
+
+# Heavy local source EPUB archives (optimized JSON goes to public/data/)
+raw_epubs/
+
+# Logs
+npm-debug.log*
+*.log

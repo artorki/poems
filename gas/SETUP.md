@@ -1,0 +1,38 @@
+# Optional Google Apps Script (GAS) Backend Setup Guide
+
+The Persian Poetry Web Application works **100% offline** using the bundled local glossary (`/public/data/glossary_core.json`) and built-in algorithmic prosody engine. Deploying this optional Google Apps Script proxy adds on-demand deep Persian prosody scansion, contextual word meanings, literary devices, and Fal-e Hafez commentary powered by the Gemini API — with automatic Google Sheets caching so repeated lookups cost zero API calls.
+
+## Step 1: Create a Bound Google Sheet
+1. Open [Google Sheets](https://sheets.google.com) and create a new blank spreadsheet (e.g., `Persian Poetry Linguistic Cache`).
+2. In the top menu, click **Extensions → Apps Script**.
+
+## Step 2: Paste `Code.gs`
+1. Delete any placeholder code in `Code.gs`.
+2. Copy the entire contents of `./gas/Code.gs` from this repository and paste it into the Apps Script editor.
+3. Click **Save** (`Ctrl+S`).
+
+## Step 3: Store Your Gemini API Key Securely
+1. In the Apps Script left sidebar, click **Project Settings** (gear icon).
+2. Scroll to **Script Properties** and click **Add script property**:
+   - **Property:** `GEMINI_API_KEY`
+   - **Value:** Your Gemini API key (never committed to Git or exposed in frontend code).
+3. *(Optional)* Add `GEMINI_MODEL` if you want to override the default `gemini-2.0-flash`.
+
+## Step 4: Deploy as a Web App
+1. Click **Deploy → New deployment**.
+2. Click the gear icon next to *Select type* and choose **Web app**.
+3. Configure:
+   - **Execute as:** `Me`
+   - **Who has access:** `Anyone`
+4. Click **Deploy**, authorize the requested Spreadsheet + External Request permissions, and copy the resulting **Web app URL** (`https://script.google.com/macros/s/.../exec`).
+
+## Step 5: Connect to the Frontend
+Choose either option:
+- **Runtime (per-browser):** Open the app's **صفحه‌آرایی (Settings)** drawer and paste the Web App URL into the **نشانی سرور هوشمند (GAS)** field, then click **بررسی اتصال**.
+- **Build-time (shared default):** Set `VITE_GAS_ENDPOINT=https://script.google.com/macros/s/.../exec` in your local `.env` or GitHub Actions repository variables.
+
+## Automatic Cache Sheets
+On first request, `Code.gs` automatically creates three frozen-header tabs in your bound Google Sheet:
+- `Cache_Glossary` — Cached word definitions (`word` → JSON)
+- `Cache_Analyses` — Cached couplet scansion & rhetorical devices (`poem_id#couplet_index` → JSON)
+- `Cache_Fal` — Cached Fal-e Hafez interpretations (`poem_id#shahed_index` → JSON)

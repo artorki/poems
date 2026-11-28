@@ -1,0 +1,710 @@
+/* ==========================================================================
+   Critical Edition Poem Reader, Classical Couplet Grid & Zen Reading Mode
+   ========================================================================== */
+
+.reader-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+/* Sticky Minimal Breadcrumb */
+.reader-breadcrumb-bar {
+  position: sticky;
+  top: var(--topbar-height);
+  z-index: 30;
+  background-color: var(--bg-paper);
+  border-bottom: 1px solid var(--border-hairline);
+  transition: opacity var(--transition-zen), transform var(--transition-zen), background-color var(--transition-tactile);
+}
+
+.zen-active .reader-breadcrumb-bar {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-100%);
+}
+
+.reader-breadcrumb-inner {
+  max-width: var(--max-width-editorial);
+  margin: 0 auto;
+  padding: 0.65rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.breadcrumb-trail {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+  flex-wrap: wrap;
+}
+
+.breadcrumb-link:hover {
+  color: var(--accent-jade);
+}
+
+.breadcrumb-current {
+  color: var(--ink-primary);
+  font-weight: 700;
+}
+
+.reader-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+/* Main Reading Canvas */
+.reader-canvas {
+  max-width: var(--max-width-reader);
+  width: 100%;
+  margin: 0 auto;
+  padding: 3rem 2rem 6rem;
+  padding-inline-start: 3.5rem;
+  transition: padding var(--transition-zen);
+}
+
+.zen-active .reader-canvas {
+  padding-top: 4.5rem;
+}
+
+.poem-header {
+  text-align: center;
+  padding-bottom: 2rem;
+  margin-bottom: 2.5rem;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.poem-poet-kicker {
+  font-size: 0.86rem;
+  color: var(--accent-jade);
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}
+
+.poem-title {
+  margin: 0 0 1.15rem;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(1.55rem, 3vw, 2.15rem);
+  line-height: 1.4;
+  color: var(--ink-primary);
+}
+
+/* Literary Metadata Strip (Form, Prosody Meter, Radif/Qafieh, Themes) */
+.poem-meta-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  transition: opacity var(--transition-zen);
+}
+
+.zen-active .poem-meta-strip {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem;
+  font-size: 0.78rem;
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-secondary);
+  background-color: var(--bg-elevated);
+}
+
+.meta-pill-jade {
+  border-color: var(--accent-jade-border);
+  color: var(--accent-jade);
+  background-color: var(--accent-jade-soft);
+}
+
+.meta-pill-ruby {
+  border-color: var(--accent-ruby-border);
+  color: var(--accent-ruby);
+  background-color: var(--accent-ruby-soft);
+}
+
+/* ==========================================================================
+   True Classical Couplet Layout (چیدمان استاندارد ابیات)
+   Desktop: exact 1fr 3rem 1fr alignment + marginal Persian couplet numbers
+   ========================================================================== */
+
+.couplets-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  font-family: var(--reader-font);
+  font-weight: var(--reader-font-weight);
+  font-size: var(--reader-font-size);
+  line-height: var(--reader-line-height);
+  letter-spacing: var(--reader-letter-spacing);
+}
+
+.couplet-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 3rem 1fr;
+  align-items: baseline;
+  padding: 0.35rem 0.5rem;
+  border-inline-start: 2px solid transparent;
+  transition: background-color var(--transition-tactile), border-color var(--transition-tactile);
+}
+
+.couplet-row:hover {
+  background-color: var(--bg-elevated);
+  border-inline-start-color: var(--accent-ruby);
+}
+
+/* Marginal Couplet Number tucked outside the grid like critical print editions */
+.couplet-margin-num {
+  position: absolute;
+  inset-inline-start: -2.75rem;
+  top: 0.55rem;
+  width: 2rem;
+  text-align: end;
+  font-family: var(--font-ui);
+  font-size: 0.74rem;
+  font-weight: 400;
+  color: var(--ink-muted);
+  opacity: 0.75;
+  user-select: none;
+}
+
+.couplet-row:hover .couplet-margin-num {
+  color: var(--accent-ruby);
+  opacity: 1;
+}
+
+.hemistich {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: break-word;
+  text-align: justify;
+  text-align-last: start;
+  text-justify: inter-word;
+  color: var(--ink-primary);
+}
+
+.hemistich-single {
+  grid-column: 1 / -1;
+  text-align: start;
+  text-align-last: start;
+}
+
+.couplet-ornament {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  color: var(--accent-jade);
+  opacity: 0.45;
+  user-select: none;
+}
+
+.radif-highlight {
+  color: var(--accent-ruby);
+}
+
+/* Free-verse / Prose fallback presentation */
+.freeverse-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  max-width: 40rem;
+  margin: 0 auto;
+  font-family: var(--reader-font);
+  font-weight: var(--reader-font-weight);
+  font-size: var(--reader-font-size);
+  line-height: var(--reader-line-height);
+}
+
+.freeverse-line {
+  margin: 0;
+}
+
+/* Reader Prev / Next Navigation Footer */
+.reader-footer-nav {
+  margin-top: 3.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border-hairline);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 1rem;
+}
+
+.nav-poem-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--border-hairline);
+  font-size: 0.86rem;
+  color: var(--ink-secondary);
+  max-width: 100%;
+  transition: all var(--transition-tactile);
+}
+
+.nav-poem-btn:hover:not(:disabled) {
+  background-color: var(--bg-elevated);
+  border-color: var(--accent-jade);
+  color: var(--ink-primary);
+}
+
+.nav-poem-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.nav-poem-next {
+  justify-self: start;
+}
+
+.nav-poem-prev {
+  justify-self: end;
+}
+
+.nav-poem-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shortcut-legend {
+  margin-top: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  transition: opacity var(--transition-zen);
+}
+
+.zen-active .shortcut-legend {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.shortcut-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* Floating Minimal Zen Mode Bar */
+.zen-floating-bar {
+  position: fixed;
+  bottom: 1.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.65rem;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  opacity: 0.32;
+  transition: opacity var(--transition-tactile);
+}
+
+.zen-floating-bar:hover,
+.zen-floating-bar:focus-within {
+  opacity: 1;
+}
+
+/* Typography Drawer Controls */
+.control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding-bottom: 1.15rem;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.control-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.control-value {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--accent-jade);
+}
+
+.segmented-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.45rem;
+}
+
+.segmented-grid-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.segment-btn {
+  padding: 0.55rem 0.5rem;
+  font-size: 0.82rem;
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-secondary);
+  text-align: center;
+  transition: all var(--transition-tactile);
+}
+
+.segment-btn:hover {
+  background-color: var(--bg-elevated);
+}
+
+.segment-btn[data-active='true'] {
+  border-color: var(--accent-jade);
+  background-color: var(--accent-jade-soft);
+  color: var(--accent-jade);
+  font-weight: 700;
+}
+
+.editorial-range {
+  width: 100%;
+  accent-color: var(--accent-jade);
+  cursor: pointer;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.86rem;
+  color: var(--ink-secondary);
+  padding: 0.35rem 0;
+}
+
+/* TOC Drawer Lists */
+.toc-book-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.toc-book-btn {
+  padding: 0.35rem 0.65rem;
+  font-size: 0.8rem;
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-secondary);
+}
+
+.toc-book-btn[data-active='true'] {
+  border-color: var(--accent-jade);
+  background-color: var(--accent-jade-soft);
+  color: var(--accent-jade);
+  font-weight: 700;
+}
+
+.toc-poem-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.toc-poem-item {
+  width: 100%;
+  text-align: start;
+  padding: 0.65rem 0.5rem;
+  border-bottom: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  transition: background-color var(--transition-tactile);
+}
+
+.toc-poem-item:hover {
+  background-color: var(--bg-elevated);
+}
+
+.toc-poem-item[data-active='true'] {
+  border-inline-start: 2px solid var(--accent-ruby);
+  background-color: var(--accent-ruby-soft);
+  padding-inline-start: 0.75rem;
+}
+
+.toc-poem-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.toc-poem-inc {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   Mobile Stepped Couplet Alignment (چیدمان پلکانی موبایل)
+   مصرع اول راست‌چین، مصرع دوم با تورفتگی حساب‌شده به چپ
+   ========================================================================== */
+
+@media (max-width: 760px) {
+  .reader-canvas {
+    padding: 2rem 1rem 5rem;
+  }
+
+  .couplet-row {
+    grid-template-columns: 1fr;
+    gap: 0.35rem;
+    padding: 0.65rem 0.5rem;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .couplet-margin-num {
+    position: static;
+    width: auto;
+    text-align: start;
+    font-size: 0.7rem;
+    margin-bottom: 0.1rem;
+  }
+
+  .couplet-ornament {
+    display: none;
+  }
+
+  .hemistich {
+    text-align: start;
+    text-align-last: start;
+  }
+
+  .hemistich-second {
+    padding-inline-start: 2.25rem;
+    text-align: end;
+    text-align-last: end;
+  }
+
+  .reader-footer-nav {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .reader-footer-center {
+    grid-column: 1 / -1;
+    order: -1;
+    justify-self: center;
+  }
+}
+
+/* ==========================================================================
+   Phase 4: Interactive Marginalia (Desktop Margin Panel / Mobile Bottom Sheet),
+   Tappable Words, Qafieh (#2e4e43) + Radif (#732229), & Visual Scansion Arkan
+   ========================================================================== */
+
+.reader-workspace {
+  width: 100%;
+  display: block;
+}
+
+.reader-workspace.has-marginalia {
+  max-width: var(--max-width-editorial);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22.5rem;
+  align-items: start;
+}
+
+.tappable-word {
+  cursor: pointer;
+  border-bottom: 1px solid transparent;
+  transition: color var(--transition-tactile), border-color var(--transition-tactile);
+}
+
+.tappable-word:hover {
+  border-bottom-color: var(--accent-ruby-border);
+}
+
+.tappable-word.word-active {
+  color: var(--accent-ruby);
+  border-bottom: 1.5px solid var(--accent-ruby);
+  font-weight: 700;
+}
+
+.qafieh-highlight {
+  color: var(--accent-jade);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-jade-border);
+  text-underline-offset: 5px;
+}
+
+.marginalia-panel {
+  position: sticky;
+  top: calc(var(--topbar-height) + 3.1rem);
+  max-height: calc(100vh - var(--topbar-height) - 4rem);
+  display: flex;
+  flex-direction: column;
+  border-inline-start: 1px solid var(--border-hairline);
+  background-color: var(--bg-elevated);
+  margin-top: 1.5rem;
+}
+
+.marginalia-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1.1rem;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.marginalia-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 0.95rem;
+}
+
+.marginalia-body {
+  padding: 1.1rem;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.marginalia-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.marginalia-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--accent-jade);
+  margin-bottom: 0.35rem;
+}
+
+.marginalia-text {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.9;
+  color: var(--ink-primary);
+}
+
+.marginalia-muted {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.75;
+  color: var(--ink-muted);
+}
+
+.marginalia-device-list {
+  margin: 0;
+  padding-inline-start: 1.15rem;
+  font-size: 0.84rem;
+  line-height: 1.85;
+  color: var(--ink-secondary);
+}
+
+/* Visual Scansion Chips */
+.scansion-arkan-line {
+  font-family: var(--font-poetry);
+  font-size: 0.88rem;
+  color: var(--accent-ruby);
+  font-weight: 700;
+  margin-bottom: 0.65rem;
+}
+
+.scansion-feet-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.scansion-foot-box {
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-paper);
+  padding: 0.55rem 0.65rem;
+}
+
+.scansion-rokn-name {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--accent-jade);
+  margin-bottom: 0.35rem;
+}
+
+.scansion-syllables-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.scansion-syllable-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 2rem;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-elevated);
+}
+
+.syl-text {
+  font-family: var(--font-poetry);
+  font-size: 0.84rem;
+  color: var(--ink-primary);
+}
+
+.syl-weight {
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.syl-weight[data-weight='long'] {
+  color: var(--accent-jade);
+}
+
+.syl-weight[data-weight='short'] {
+  color: var(--accent-ruby);
+}
+
+/* Mobile Bottom Sheet Marginalia (<= 960px, tested for 375px & 768px) */
+@media (max-width: 960px) {
+  .reader-workspace.has-marginalia {
+    display: block;
+  }
+
+  .marginalia-panel {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    top: auto;
+    z-index: 65;
+    margin-top: 0;
+    max-height: 62vh;
+    border-inline-start: none;
+    border-top: 2px solid var(--ink-primary);
+  }
+}
+
+@keyframes coupletArrivePulse {
+  0% { background-color: var(--accent-ruby-soft); }
+  50% { background-color: rgba(115, 34, 41, 0.2); }
+  100% { background-color: var(--accent-ruby-soft); }
+}
+
+.couplet-row[data-highlighted='true'] {
+  animation: coupletArrivePulse 1.4s ease-out 1;
+}

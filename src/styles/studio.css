@@ -1,0 +1,543 @@
+/* ==========================================================================
+   Phase 3 Literary Studios: Navigation, Advanced Search, Mosha'ereh,
+   Fal-e Hafez Ritual, Thematic Atlas, Inline Couplet Bar, Kashkool & Share Card
+   ========================================================================== */
+
+/* Primary Navigation Links in Topbar */
+.topbar-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.nav-tab-btn {
+  padding: 0.35rem 0.65rem;
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+  border-bottom: 2px solid transparent;
+  transition: color var(--transition-tactile), border-color var(--transition-tactile);
+}
+
+.nav-tab-btn:hover {
+  color: var(--ink-primary);
+}
+
+.nav-tab-btn[data-active='true'] {
+  color: var(--accent-jade);
+  border-bottom-color: var(--accent-jade);
+  font-weight: 700;
+}
+
+.nav-tab-btn-ruby[data-active='true'] {
+  color: var(--accent-ruby);
+  border-bottom-color: var(--accent-ruby);
+}
+
+/* Shared Studio Page Frame */
+.studio-page {
+  max-width: var(--max-width-editorial);
+  width: 100%;
+  margin: 0 auto;
+  padding: 2.25rem 1.5rem 5rem;
+}
+
+.studio-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  padding-bottom: 1.5rem;
+  margin-bottom: 2rem;
+  border-top: 2px solid var(--ink-primary);
+  border-bottom: 1px solid var(--border-hairline);
+  padding-top: 1.5rem;
+}
+
+.studio-title {
+  margin: 0.35rem 0 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(1.6rem, 3vw, 2.3rem);
+}
+
+.studio-desc {
+  margin: 0.45rem 0 0;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+  max-width: 42rem;
+  line-height: 1.8;
+}
+
+/* Form Controls */
+.editorial-select,
+.editorial-input,
+.editorial-textarea {
+  height: 2.35rem;
+  padding: 0 0.75rem;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  font-size: 0.86rem;
+  color: var(--ink-primary);
+  width: 100%;
+}
+
+.editorial-textarea {
+  height: auto;
+  min-height: 4.5rem;
+  padding: 0.65rem 0.75rem;
+  resize: vertical;
+  line-height: 1.7;
+}
+
+.editorial-select:focus,
+.editorial-input:focus,
+.editorial-textarea:focus {
+  border-color: var(--accent-jade);
+  outline: none;
+}
+
+/* ==========================================================================
+   1. Multi-Faceted Search Studio
+   ========================================================================== */
+
+.search-facets-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.75rem;
+  padding: 1.25rem 0;
+  border-bottom: 1px solid var(--border-hairline);
+  margin-bottom: 1.5rem;
+}
+
+.facet-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.facet-label {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  font-weight: 700;
+}
+
+.search-bar-row {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.search-bar-row .editorial-input {
+  height: 2.8rem;
+  font-size: 0.98rem;
+}
+
+.search-target-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.search-hit-row {
+  padding: 1.1rem 0.75rem;
+  border-bottom: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  transition: background-color var(--transition-tactile);
+}
+
+.search-hit-row:hover {
+  background-color: var(--bg-elevated);
+}
+
+.search-hit-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.search-hit-verses {
+  display: grid;
+  grid-template-columns: 1fr 2rem 1fr;
+  align-items: baseline;
+  font-family: var(--font-poetry);
+  font-size: 1.08rem;
+  line-height: 1.95;
+  color: var(--ink-primary);
+}
+
+.search-highlight {
+  background: transparent;
+  color: var(--accent-ruby);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-ruby);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.5px;
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   2. Mosha'ereh Studio (تالار مشاعره)
+   ========================================================================== */
+
+.alpha-matrix {
+  display: grid;
+  grid-template-columns: repeat(16, 1fr);
+  border-top: 1px solid var(--border-hairline);
+  border-inline-start: 1px solid var(--border-hairline);
+  margin-bottom: 1.5rem;
+}
+
+.alpha-cell {
+  height: 2.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  border-inline-end: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+  color: var(--ink-primary);
+  transition: all var(--transition-tactile);
+}
+
+.alpha-cell:hover {
+  background-color: var(--bg-elevated);
+  color: var(--accent-jade);
+}
+
+.alpha-cell[data-active='start'] {
+  background-color: var(--accent-jade);
+  color: var(--bg-paper);
+}
+
+.alpha-cell[data-active='end'] {
+  background-color: var(--accent-ruby);
+  color: var(--bg-paper);
+}
+
+.alpha-cell[data-active='both'] {
+  background-color: var(--ink-primary);
+  color: var(--bg-paper);
+}
+
+.practice-panel {
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-elevated);
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.practice-log {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  max-height: 24rem;
+  overflow-y: auto;
+}
+
+.practice-turn {
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-paper);
+}
+
+.practice-turn[data-role='user'] {
+  border-inline-start: 3px solid var(--accent-jade);
+}
+
+.practice-turn[data-role='system'] {
+  border-inline-start: 3px solid var(--accent-ruby);
+}
+
+/* ==========================================================================
+   3. Ritualistic Fal-e Hafez (تفأل به دیوان حافظ)
+   ========================================================================== */
+
+.fal-canvas {
+  max-width: var(--max-width-reader);
+  margin: 0 auto;
+  padding: 3rem 1.5rem 5rem;
+}
+
+.fal-intention-stage {
+  min-height: 62vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 2rem;
+  border: 1px solid var(--border-hairline);
+  padding: 3.5rem 2rem;
+  background-color: var(--bg-elevated);
+}
+
+.fal-seal-btn {
+  position: relative;
+  width: 9.5rem;
+  height: 9.5rem;
+  border-radius: 9999px;
+  border: 1px solid var(--accent-ruby);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  color: var(--accent-ruby);
+  background-color: var(--bg-paper);
+  user-select: none;
+  touch-action: none;
+  transition: transform var(--transition-tactile), background-color var(--transition-tactile);
+}
+
+.fal-seal-btn:active,
+.fal-seal-btn[data-holding='true'] {
+  transform: scale(0.96);
+  background-color: var(--accent-ruby-soft);
+}
+
+.fal-seal-ring {
+  position: absolute;
+  inset: -6px;
+  width: calc(100% + 12px);
+  height: calc(100% + 12px);
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.fal-shahed-row {
+  background-color: var(--accent-ruby-soft);
+  border-inline-start: 3px solid var(--accent-ruby) !important;
+  padding-block: 0.65rem !important;
+}
+
+.fal-interpretation-box {
+  margin-top: 2.5rem;
+  border: 1px solid var(--accent-jade-border);
+  background-color: var(--bg-elevated);
+  padding: 1.5rem;
+}
+
+/* ==========================================================================
+   4. Random Discovery & Thematic Atlas
+   ========================================================================== */
+
+.random-stage {
+  border: 1px solid var(--ink-primary);
+  background-color: var(--bg-elevated);
+  padding: 2rem;
+  margin-bottom: 3rem;
+  transition: opacity 220ms ease;
+}
+
+.random-stage[data-refreshing='true'] {
+  opacity: 0.35;
+}
+
+.themes-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-top: 1px solid var(--border-hairline);
+  border-inline-start: 1px solid var(--border-hairline);
+  margin-bottom: 2rem;
+}
+
+.theme-tile {
+  padding: 1.25rem;
+  text-align: start;
+  border-inline-end: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  transition: background-color var(--transition-tactile);
+}
+
+.theme-tile:hover {
+  background-color: var(--bg-elevated);
+}
+
+.theme-tile[data-active='true'] {
+  background-color: var(--accent-jade-soft);
+  border-bottom-color: var(--accent-jade);
+}
+
+/* ==========================================================================
+   5. Inline Couplet Action Bar, Kashkool & Share Card Studio
+   ========================================================================== */
+
+.couplet-row[data-selected='true'] {
+  background-color: var(--bg-elevated);
+  border-inline-start-color: var(--accent-ruby);
+}
+
+.couplet-row[data-highlighted='true'] {
+  background-color: var(--accent-ruby-soft);
+  border-inline-start-color: var(--accent-ruby);
+}
+
+.couplet-inline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0.55rem 0.75rem;
+  margin-top: -0.55rem;
+  margin-bottom: 0.65rem;
+  background-color: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-hairline);
+  border-inline-start: 2px solid var(--accent-ruby);
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+}
+
+.share-studio-dialog {
+  width: 100%;
+  max-width: 58rem;
+  background-color: var(--bg-paper);
+  border: 1px solid var(--ink-primary);
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  max-height: 88vh;
+  overflow: hidden;
+}
+
+.share-preview-pane {
+  background-color: var(--bg-recessed);
+  border-inline-end: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  overflow: auto;
+}
+
+.share-preview-img {
+  max-width: 100%;
+  max-height: 68vh;
+  border: 1px solid var(--border-strong);
+  display: block;
+}
+
+.share-controls-pane {
+  padding: 1.5rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.kashkool-entry {
+  padding: 1.25rem 0;
+  border-bottom: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.16rem 0.55rem;
+  font-size: 0.75rem;
+  border: 1px solid var(--accent-jade-border);
+  color: var(--accent-jade);
+  background-color: var(--accent-jade-soft);
+}
+
+/* Responsive Studio Adjustments */
+@media (max-width: 960px) {
+  .search-facets-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .alpha-matrix {
+    grid-template-columns: repeat(8, 1fr);
+  }
+
+  .themes-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .share-studio-dialog {
+    grid-template-columns: 1fr;
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+
+  .share-preview-pane {
+    border-inline-end: none;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+}
+
+@media (max-width: 760px) {
+  .topbar-nav {
+    display: none;
+  }
+
+  .search-hit-verses {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+}
+
+/* Mobile Editorial Navigation Strip (zero horizontal page overflow at 375px) */
+.mobile-nav-strip {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .editorial-topbar {
+    height: auto;
+  }
+
+  .topbar-inner {
+    height: var(--topbar-height);
+  }
+
+  .mobile-nav-strip {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    overflow-x: auto;
+    padding: 0.2rem 0.75rem;
+    border-top: 1px solid var(--border-hairline);
+    background-color: var(--bg-paper);
+    scrollbar-width: none;
+  }
+
+  .mobile-nav-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobile-nav-strip .nav-tab-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-size: 0.8rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .search-facets-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ledger-filter-input {
+    min-width: 0;
+    width: 100%;
+  }
+}
