@@ -57,8 +57,8 @@
   --reader-letter-spacing: 0;
 
   /* Editorial Layout Geometry */
-  --max-width-editorial: 74rem;
-  --max-width-reader: 70rem;
+  --max-width-editorial: 88rem;
+  --max-width-reader: 94rem;
   --topbar-height: 3.4rem;
   --transition-tactile: 180ms cubic-bezier(0.22, 1, 0.36, 1);
   --transition-zen: 360ms cubic-bezier(0.22, 1, 0.36, 1);

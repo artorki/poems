@@ -167,20 +167,29 @@
 
 .search-hit-verses {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.75rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.25rem;
   align-items: center;
   justify-items: center;
   text-align: center;
   font-family: var(--font-poetry);
   font-weight: var(--reader-font-weight);
-  font-size: var(--reader-font-size);
+  font-size: var(--poem-effective-size, var(--reader-font-size));
   line-height: var(--reader-line-height);
   color: var(--ink-primary);
 }
 
 .search-hit-verses > :only-child {
   grid-column: 1 / -1;
+}
+
+.hit-hemistich {
+  white-space: nowrap;
+}
+
+.hit-hemistich.hemistich-prose {
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .search-highlight {
@@ -268,7 +277,7 @@
   max-width: var(--max-width-reader);
   width: 100%;
   margin: 0 auto;
-  padding: 2.25rem 2.5rem 4.5rem;
+  padding: 2.25rem 2.25rem 4.5rem;
 }
 
 .fal-intention-stage {

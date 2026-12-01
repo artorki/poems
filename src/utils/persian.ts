@@ -166,3 +166,14 @@ export function tokenizeHemistichWithRhyme(
     return { word, role: 'normal' };
   });
 }
+
+const COMBINING_MARKS_RE = /[\u064b-\u065f\u0670\u06d6-\u06ed]/g;
+
+/**
+ * Distinguish genuine classical poetic hemistichs from mistagged multi-sentence
+ * prose paragraphs/notes inside corpus couplets so only prose wraps onto multiple lines.
+ */
+export function isProseLikeHemistich(text: string): boolean {
+  const baseLength = text.replace(COMBINING_MARKS_RE, '').trim().length;
+  return baseLength > 85;
+}

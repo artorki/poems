@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Shuffle } from 'lucide-react';
+import { useSingleLineSheetFit } from '../hooks/useSingleLineSheetFit';
 import { loadRandomDiscovery, loadThemesCatalog } from '../services/corpusService';
 import type {
   BookMeta,
@@ -8,7 +9,7 @@ import type {
   PoetMeta,
   ThemeEntry,
 } from '../types/corpus';
-import { toPersianDigits } from '../utils/persian';
+import { isProseLikeHemistich, toPersianDigits } from '../utils/persian';
 
 interface DiscoveryAtlasProps {
   manifest: CorpusManifest;
@@ -32,6 +33,17 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
   const [activeThemeId, setActiveThemeId] = useState<string>('');
   const [atlasPoetFilter, setAtlasPoetFilter] = useState<string>('');
   const [themesError, setThemesError] = useState<string | null>(null);
+  const dailyBlockRef = useRef<HTMLDivElement | null>(null);
+
+  useSingleLineSheetFit(
+    dailyBlockRef,
+    {
+      selector: '.daily-hemistich:not(.hemistich-prose)',
+      mode: 'sheet',
+      safetyPx: 8,
+    },
+    [randomPick?.poem.id, randomPick?.coupletIndex],
+  );
 
   const poetNameMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -140,10 +152,14 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
 
         {randomPick ? (
           <>
-            <div className="daily-verse-block">
-              <p className="daily-hemistich">{randomPick.couplet[0]}</p>
+            <div ref={dailyBlockRef} className="daily-verse-block">
+              <p className={`daily-hemistich${isProseLikeHemistich(randomPick.couplet[0]) ? ' hemistich-prose' : ''}`}>
+                {randomPick.couplet[0]}
+              </p>
               {randomPick.couplet[1] && (
-                <p className="daily-hemistich">{randomPick.couplet[1]}</p>
+                <p className={`daily-hemistich${isProseLikeHemistich(randomPick.couplet[1]) ? ' hemistich-prose' : ''}`}>
+                  {randomPick.couplet[1]}
+                </p>
               )}
             </div>
             <div className="daily-footer" style={{ marginTop: '1.1rem' }}>

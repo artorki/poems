@@ -13,6 +13,7 @@ import {
   Minimize2,
 } from 'lucide-react';
 import { buildPoemDeepLink } from '../hooks/useHashRouter';
+import { useSingleLineSheetFit } from '../hooks/useSingleLineSheetFit';
 import { findBookForPoemId, loadBookPoems } from '../services/corpusService';
 import {
   deleteKashkoolEntry,
@@ -29,7 +30,7 @@ import type {
   ReaderSettings,
   ShareCardSubject,
 } from '../types/corpus';
-import { tokenizeHemistichWithRhyme, toPersianDigits } from '../utils/persian';
+import { isProseLikeHemistich, tokenizeHemistichWithRhyme, toPersianDigits } from '../utils/persian';
 import { MarginaliaPanel, type MarginaliaState } from './MarginaliaPanel';
 import { ContributionModal, type ContributionModalContext } from './ContributionModal';
 import { PoemSupplementarySection } from './PoemSupplementarySection';
@@ -368,6 +369,27 @@ export function PoemReader({
 
   const hasRhymeMetadata = Boolean(activePoem && (activePoem.radif || activePoem.qafieh));
   const marginaliaOpen = marginalia.kind !== 'closed' && !settings.zenMode;
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+
+  useSingleLineSheetFit(
+    sheetRef,
+    {
+      selector: '.hemistich:not(.hemistich-prose)',
+      mode: 'sheet',
+      safetyPx: 12,
+    },
+    [
+      activePoem?.id,
+      loading,
+      isFreeVerseOrProse,
+      marginaliaOpen,
+      settings.fontPreset,
+      settings.fontSize,
+      settings.lineHeight,
+      settings.zenMode,
+      settings.showCoupletNumbers,
+    ],
+  );
 
   const renderTappableHemistich = (
     text: string,
@@ -645,7 +667,7 @@ export function PoemReader({
                   })}
                 </div>
               ) : (
-                <div className="couplets-sheet">
+                <div ref={sheetRef} className="couplets-sheet">
                   {activePoem.couplets.map(([m1, m2], idx) => {
                     const entryId = makeKashkoolId(poet.slug, activePoem.id, idx);
                     const isSaved = savedIds.has(entryId);
@@ -671,15 +693,15 @@ export function PoemReader({
 
                           {m2 ? (
                             <>
-                              <p className="hemistich">
+                              <p className={`hemistich${isProseLikeHemistich(m1) ? ' hemistich-prose' : ''}`}>
                                 {renderTappableHemistich(m1, idx, 'm1', m1, m2, idx === 0 && matlaRhymes)}
                               </p>
-                              <p className="hemistich">
+                              <p className={`hemistich${isProseLikeHemistich(m2) ? ' hemistich-prose' : ''}`}>
                                 {renderTappableHemistich(m2, idx, 'm2', m1, m2, true)}
                               </p>
                             </>
                           ) : (
-                            <p className="hemistich hemistich-single">
+                            <p className={`hemistich hemistich-single${isProseLikeHemistich(m1) ? ' hemistich-prose' : ''}`}>
                               {renderTappableHemistich(m1, idx, 'm1', m1, '', false)}
                             </p>
                           )}

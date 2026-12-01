@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
@@ -10,9 +10,10 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { AppSection } from '../hooks/useHashRouter';
+import { useSingleLineSheetFit } from '../hooks/useSingleLineSheetFit';
 import { loadDailyFeaturedCouplet } from '../services/corpusService';
 import type { BookMeta, CorpusManifest, PoemRecord, PoetMeta } from '../types/corpus';
-import { getDailySeed, toPersianDigits } from '../utils/persian';
+import { getDailySeed, isProseLikeHemistich, toPersianDigits } from '../utils/persian';
 
 interface EditorialHomeProps {
   manifest: CorpusManifest;
@@ -36,6 +37,17 @@ export function EditorialHome({
   onOpenCommandPalette,
 }: EditorialHomeProps) {
   const [daily, setDaily] = useState<DailyFeature | null>(null);
+  const dailyBlockRef = useRef<HTMLDivElement | null>(null);
+
+  useSingleLineSheetFit(
+    dailyBlockRef,
+    {
+      selector: '.daily-hemistich:not(.hemistich-prose)',
+      mode: 'sheet',
+      safetyPx: 8,
+    },
+    [Boolean(daily), daily?.poem.id, daily?.coupletIndex],
+  );
 
   useEffect(() => {
     let active = true;
@@ -138,10 +150,14 @@ export function EditorialHome({
 
         {daily ? (
           <>
-            <div className="daily-verse-block">
-              <p className="daily-hemistich">{daily.couplet[0]}</p>
+            <div ref={dailyBlockRef} className="daily-verse-block">
+              <p className={`daily-hemistich${isProseLikeHemistich(daily.couplet[0]) ? ' hemistich-prose' : ''}`}>
+                {daily.couplet[0]}
+              </p>
               {daily.couplet[1] && (
-                <p className="daily-hemistich">{daily.couplet[1]}</p>
+                <p className={`daily-hemistich${isProseLikeHemistich(daily.couplet[1]) ? ' hemistich-prose' : ''}`}>
+                  {daily.couplet[1]}
+                </p>
               )}
             </div>
             <div className="daily-footer">

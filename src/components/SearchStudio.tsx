@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Search, X } from 'lucide-react';
+import { useSingleLineSheetFit } from '../hooks/useSingleLineSheetFit';
 import type {
   CorpusManifest,
   DeepSearchHit,
   DeepSearchTarget,
 } from '../types/corpus';
-import { includesPersianLoose, normalizePersian, toPersianDigits } from '../utils/persian';
+import { includesPersianLoose, isProseLikeHemistich, normalizePersian, toPersianDigits } from '../utils/persian';
 
 interface SearchStudioProps {
   manifest: CorpusManifest;
@@ -117,6 +118,17 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
   const [searching, setSearching] = useState(false);
   const [progress, setProgress] = useState({ scanned: 0, total: 0 });
   const [hasSearched, setHasSearched] = useState(false);
+  const resultsRef = useRef<HTMLDivElement | null>(null);
+
+  useSingleLineSheetFit(
+    resultsRef,
+    {
+      selector: '.hit-hemistich:not(.hemistich-prose)',
+      mode: 'per-row',
+      safetyPx: 10,
+    },
+    [hits, searching, hasSearched],
+  );
 
   const workerRef = useRef<Worker | null>(null);
   const reqIdRef = useRef(0);
@@ -375,7 +387,7 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
           <p>حالت جستجو را به «هم‌نشینی در یک شعر» تغییر دهید یا برخی فیلترها را آزاد کنید.</p>
         </div>
       ) : (
-        <div>
+        <div ref={resultsRef}>
           {hits.map((hit, idx) => (
             <article key={`${hit.poemId}-${hit.coupletIndex}-${idx}`} className="search-hit-row">
               <div className="search-hit-meta">
@@ -406,8 +418,14 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
               </div>
 
               <div className="search-hit-verses">
-                <span>{renderHighlighted(hit.m1, query)}</span>
-                {hit.m2 && <span>{renderHighlighted(hit.m2, query)}</span>}
+                <span className={`hit-hemistich${isProseLikeHemistich(hit.m1) ? ' hemistich-prose' : ''}`}>
+                  {renderHighlighted(hit.m1, query)}
+                </span>
+                {hit.m2 && (
+                  <span className={`hit-hemistich${isProseLikeHemistich(hit.m2) ? ' hemistich-prose' : ''}`}>
+                    {renderHighlighted(hit.m2, query)}
+                  </span>
+                )}
               </div>
             </article>
           ))}

@@ -64,7 +64,7 @@
   max-width: var(--max-width-reader);
   width: 100%;
   margin: 0 auto;
-  padding: 2.25rem 2.5rem 5rem;
+  padding: 2.25rem 2.25rem 5rem;
   transition: padding var(--transition-zen);
 }
 
@@ -178,7 +178,7 @@
   width: 100%;
   font-family: var(--reader-font);
   font-weight: var(--reader-font-weight);
-  font-size: var(--reader-font-size);
+  font-size: var(--poem-effective-size, var(--reader-font-size));
   line-height: var(--reader-line-height);
   letter-spacing: var(--reader-letter-spacing);
 }
@@ -191,8 +191,8 @@
   position: relative;
   width: 100%;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
   align-items: center;
   justify-items: center;
   padding: 0.4rem 0.5rem;
@@ -220,10 +220,10 @@
 
 .couplet-margin-num {
   position: absolute;
-  inset-inline-start: -2.2rem;
+  inset-inline-start: -1.95rem;
   top: 50%;
   transform: translateY(-50%);
-  width: 1.75rem;
+  width: 1.65rem;
   text-align: center;
   font-family: var(--font-ui);
   font-size: 0.72rem;
@@ -238,7 +238,7 @@
   opacity: 1;
 }
 
-/* Balanced, wrapped hemistichs */
+/* Strict single-line hemistichs */
 .hemistich {
   margin: 0;
   font-family: inherit;
@@ -246,15 +246,19 @@
   line-height: var(--reader-line-height);
   letter-spacing: var(--reader-letter-spacing);
   text-align: center;
-  white-space: normal;
-  text-wrap: balance;
+  white-space: nowrap;
   color: var(--ink-primary);
 }
 
 .hemistich-single {
   grid-column: 1 / -1;
   text-align: center;
+  white-space: nowrap;
+}
+
+.hemistich-prose {
   white-space: normal;
+  text-wrap: balance;
 }
 
 .radif-highlight {
@@ -547,7 +551,7 @@
 }
 
 .reader-workspace.has-marginalia {
-  max-width: var(--max-width-editorial);
+  max-width: min(96rem, 100%);
   margin: 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 22rem;
@@ -817,10 +821,9 @@
     margin-bottom: 0.05rem;
   }
 
-  .hemistich {
+  .hemistich:not(.hemistich-prose) {
     text-align: center;
-    white-space: normal;
-    text-wrap: balance;
+    white-space: nowrap;
   }
 
   .reader-footer-nav {

@@ -242,12 +242,15 @@
   margin: 0;
   font-family: var(--font-poetry);
   font-weight: var(--reader-font-weight);
-  font-size: var(--reader-font-size);
+  font-size: var(--poem-effective-size, var(--reader-font-size));
   line-height: var(--reader-line-height);
   color: var(--ink-primary);
+  white-space: nowrap;
+}
+
+.daily-hemistich.hemistich-prose {
   white-space: normal;
   text-wrap: balance;
-  max-width: 100%;
 }
 
 .daily-footer {

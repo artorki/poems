@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Send, Shuffle } from 'lucide-react';
+import { useSingleLineSheetFit } from '../hooks/useSingleLineSheetFit';
 import { loadMoshaerehLetter } from '../services/corpusService';
 import type { CorpusManifest, MoshaerehEntry, MoshaerehLetterPayload } from '../types/corpus';
-import { normalizePersian, toPersianDigits } from '../utils/persian';
+import { isProseLikeHemistich, normalizePersian, toPersianDigits } from '../utils/persian';
 
 interface MoshaerehStudioProps {
   manifest: CorpusManifest;
@@ -146,6 +147,17 @@ export function MoshaerehStudio({ manifest, onOpenPoem }: MoshaerehStudioProps) 
     }
     return list;
   }, [payload, silentHePayload, startLetter, endLetter, poetFilter, phoneticSilentHe]);
+
+  const matrixResultsRef = useRef<HTMLDivElement | null>(null);
+  useSingleLineSheetFit(
+    matrixResultsRef,
+    {
+      selector: '.hit-hemistich:not(.hemistich-prose)',
+      mode: 'per-row',
+      safetyPx: 10,
+    },
+    [mode, filteredEntries, loading, startLetter, endLetter],
+  );
 
   const handleMatrixClick = (letter: string, target: 'start' | 'end') => {
     if (target === 'start') {
@@ -424,7 +436,7 @@ export function MoshaerehStudio({ manifest, onOpenPoem }: MoshaerehStudioProps) 
               <p>فیلتر شاعر یا یکی از حروف آغازین/پایانی را تغییر دهید.</p>
             </div>
           ) : (
-            <div>
+            <div ref={matrixResultsRef}>
               <div style={{ paddingBottom: '0.65rem', borderBottom: '1px solid var(--border-strong)', fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
                 نمایش {toPersianDigits(Math.min(filteredEntries.length, 100))} از{' '}
                 {toPersianDigits(filteredEntries.length)} بیت نمایه‌شده
@@ -448,8 +460,14 @@ export function MoshaerehStudio({ manifest, onOpenPoem }: MoshaerehStudioProps) 
                     </button>
                   </div>
                   <div className="search-hit-verses">
-                    <span>{entry.m1}</span>
-                    <span>{entry.m2}</span>
+                    <span className={`hit-hemistich${isProseLikeHemistich(entry.m1) ? ' hemistich-prose' : ''}`}>
+                      {entry.m1}
+                    </span>
+                    {entry.m2 && (
+                      <span className={`hit-hemistich${isProseLikeHemistich(entry.m2) ? ' hemistich-prose' : ''}`}>
+                        {entry.m2}
+                      </span>
+                    )}
                   </div>
                 </article>
               ))}

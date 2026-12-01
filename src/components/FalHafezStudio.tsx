@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, RotateCcw, Sparkles } from 'lucide-react';
+import { useSingleLineSheetFit } from '../hooks/useSingleLineSheetFit';
 import { loadBookPoems } from '../services/corpusService';
 import {
   getGasEndpoint,
@@ -7,7 +8,7 @@ import {
   type FalAiResult,
 } from '../services/linguisticService';
 import type { CorpusManifest, PoemRecord } from '../types/corpus';
-import { toPersianDigits } from '../utils/persian';
+import { isProseLikeHemistich, toPersianDigits } from '../utils/persian';
 
 interface FalHafezStudioProps {
   manifest: CorpusManifest;
@@ -68,6 +69,17 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
   const [aiFalError, setAiFalError] = useState<string>('');
   const [loadingAiFal, setLoadingAiFal] = useState(false);
   const falReqIdRef = useRef(0);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+
+  useSingleLineSheetFit(
+    sheetRef,
+    {
+      selector: '.hemistich:not(.hemistich-prose)',
+      mode: 'sheet',
+      safetyPx: 10,
+    },
+    [revealed?.poem.id],
+  );
 
   const hafezPoet = manifest.poets.find((p) => p.slug === 'hafez');
   const ghazaliatBook =
@@ -281,7 +293,7 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
             </div>
           </header>
 
-          <div className="couplets-sheet">
+          <div ref={sheetRef} className="couplets-sheet">
             {revealed.poem.couplets.map(([m1, m2], idx) => (
               <div
                 key={idx}
@@ -292,11 +304,11 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
                 </span>
                 {m2 ? (
                   <>
-                    <p className="hemistich">{m1}</p>
-                    <p className="hemistich">{m2}</p>
+                    <p className={`hemistich${isProseLikeHemistich(m1) ? ' hemistich-prose' : ''}`}>{m1}</p>
+                    <p className={`hemistich${isProseLikeHemistich(m2) ? ' hemistich-prose' : ''}`}>{m2}</p>
                   </>
                 ) : (
-                  <p className="hemistich hemistich-single">{m1}</p>
+                  <p className={`hemistich hemistich-single${isProseLikeHemistich(m1) ? ' hemistich-prose' : ''}`}>{m1}</p>
                 )}
               </div>
             ))}
