@@ -15,22 +15,24 @@ This document records the canonical workspace state established in **Phase 0 (Wo
 
 ## Local Font System (`./src/styles/fonts.css`)
 
-All font files are stored in `./public/fonts/` in web-safe `.woff2` and `.woff` formats:
+All font files are stored in `./public/fonts/` in web-safe `.woff2` format:
 
-| Font Family | Files | Weight | Style | Formats |
+| Font Family | File | Weight | Style | Format |
 | :--- | :--- | :--- | :--- | :--- |
-| `Kook` | `/fonts/Kook-ExtraLight.woff2` / `.woff` | `200` | `normal` | `woff2`, `woff` |
-| `Kook` | `/fonts/Kook-Light.woff2` / `.woff` | `300` | `normal` | `woff2`, `woff` |
-| `Kook` | `/fonts/Kook-Regular.woff2` / `.woff` | `400` | `normal` | `woff2`, `woff` |
-| `Kook` | `/fonts/Kook-Medium.woff2` / `.woff` | `500` | `normal` | `woff2`, `woff` |
-| `Kook` | `/fonts/Kook-Bold.woff2` / `.woff` | `700` | `normal` | `woff2`, `woff` |
-| `Kook` | `/fonts/Kook-ExtraBold.woff2` / `.woff` | `800` | `normal` | `woff2`, `woff` |
+| `Pelak` | `/fonts/Pelak-Thin.woff2` | `100` | `normal` | `woff2` |
+| `Pelak` | `/fonts/Pelak-light.woff2` | `300` | `normal` | `woff2` |
+| `Pelak` | `/fonts/Pelak-Regular.woff2` | `400` | `normal` | `woff2` |
+| `Pelak` | `/fonts/Pelak-Medium.woff2` | `500` | `normal` | `woff2` |
+| `Pelak` | `/fonts/Pelak-SemiBold.woff2` | `600` | `normal` | `woff2` |
+| `Pelak` | `/fonts/Pelak-Bold.woff2` | `700` | `normal` | `woff2` |
+| `Pelak` | `/fonts/Pelak-ExtraBold.woff2` | `800` | `normal` | `woff2` |
+| `Pelak` | `/fonts/Pelak-Black.woff2` | `900` | `normal` | `woff2` |
 
 ### Semantic CSS Variables
 
-- `--font-ui`: `'Kook', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif` — Interface controls, navigation, and metadata.
-- `--font-poetry`: `'Kook', Georgia, 'Times New Roman', serif` — Classical/editorial literary Persian couplets and reading views.
-- `--font-display`: `var(--font-poetry)` — Titles, seals, and headers (mapped to `--font-poetry` since one local family is currently installed; use `font-weight: 700` or `800` for monumental display hierarchy).
+- `--font-ui`: `'Pelak', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif` — Interface controls, navigation, and metadata.
+- `--font-poetry`: `'Pelak', Georgia, 'Times New Roman', serif` — Classical/editorial literary Persian couplets and reading views.
+- `--font-display`: `var(--font-poetry)` — Titles, seals, and headers (mapped to `--font-poetry` since one local family is currently installed; use `font-weight: 700` or `900` for monumental display hierarchy).
 
 ---
 
@@ -91,7 +93,7 @@ Total `.epub` collections organized: **47**
 ## Directory Architecture
 
 - `./raw_epubs/` — 47 raw Persian poetry `.epub` source files (gitignored)
-- `./public/fonts/` — Self-hosted `.woff2` & `.woff` fonts (`Kook` 200/300/400/500/700/800)
+- `./public/fonts/` — Self-hosted `.woff2` fonts (`Pelak` 100/300/400/500/600/700/800/900)
 - `./public/data/` — Target directory for static JSON corpus generated in Phase 1
 - `./scripts/` — Python ETL & prosody pipeline (`requirements.txt` configured)
 - `./gas/` — Google Apps Script optional backend (Phase 4)

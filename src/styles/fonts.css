@@ -2,72 +2,76 @@
 /* Hosted in ./public/fonts/ for offline PWA mode and CORS-free HTML5 Canvas rendering */
 
 @font-face {
-  font-family: 'Kook';
-  src:
-    url('/fonts/Kook-ExtraLight.woff2') format('woff2'),
-    url('/fonts/Kook-ExtraLight.woff') format('woff');
-  font-weight: 200;
+  font-family: 'Pelak';
+  src: url('/fonts/Pelak-Thin.woff2') format('woff2');
+  font-weight: 100;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Kook';
-  src:
-    url('/fonts/Kook-Light.woff2') format('woff2'),
-    url('/fonts/Kook-Light.woff') format('woff');
+  font-family: 'Pelak';
+  src: url('/fonts/Pelak-light.woff2') format('woff2');
   font-weight: 300;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Kook';
-  src:
-    url('/fonts/Kook-Regular.woff2') format('woff2'),
-    url('/fonts/Kook-Regular.woff') format('woff');
+  font-family: 'Pelak';
+  src: url('/fonts/Pelak-Regular.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Kook';
-  src:
-    url('/fonts/Kook-Medium.woff2') format('woff2'),
-    url('/fonts/Kook-Medium.woff') format('woff');
+  font-family: 'Pelak';
+  src: url('/fonts/Pelak-Medium.woff2') format('woff2');
   font-weight: 500;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Kook';
-  src:
-    url('/fonts/Kook-Bold.woff2') format('woff2'),
-    url('/fonts/Kook-Bold.woff') format('woff');
+  font-family: 'Pelak';
+  src: url('/fonts/Pelak-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Pelak';
+  src: url('/fonts/Pelak-Bold.woff2') format('woff2');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Kook';
-  src:
-    url('/fonts/Kook-ExtraBold.woff2') format('woff2'),
-    url('/fonts/Kook-ExtraBold.woff') format('woff');
+  font-family: 'Pelak';
+  src: url('/fonts/Pelak-ExtraBold.woff2') format('woff2');
   font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Pelak';
+  src: url('/fonts/Pelak-Black.woff2') format('woff2');
+  font-weight: 900;
   font-style: normal;
   font-display: swap;
 }
 
 :root {
   /* Clean modern Persian font for UI controls, navigation, and metadata */
-  --font-ui: 'Kook', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+  --font-ui: 'Pelak', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
 
   /* Editorial literary Persian font for couplets (abyat) and long-form reading */
-  --font-poetry: 'Kook', Georgia, 'Times New Roman', serif;
+  --font-poetry: 'Pelak', Georgia, 'Times New Roman', serif;
 
-  /* Monumental display font for titles, seals, and headers (falls back to --font-poetry as 1 family is present; pair with weight 700/800) */
+  /* Monumental display font for titles, seals, and headers (falls back to --font-poetry as 1 family is present; pair with weight 700/900) */
   --font-display: var(--font-poetry);
 }

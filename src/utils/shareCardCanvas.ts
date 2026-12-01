@@ -38,9 +38,9 @@ async function ensureLocalCanvasFontsLoaded(): Promise<void> {
   if (!document.fonts) return;
   try {
     await Promise.all([
-      document.fonts.load("300 26px 'Kook'"),
-      document.fonts.load("400 32px 'Kook'"),
-      document.fonts.load("700 54px 'Kook'"),
+      document.fonts.load("300 26px 'Pelak'"),
+      document.fonts.load("400 32px 'Pelak'"),
+      document.fonts.load("700 54px 'Pelak'"),
     ]);
     await document.fonts.ready;
   } catch {
@@ -59,7 +59,7 @@ function fitSingleLineFontSize(
   let px = startPx;
   const minPx = 22;
   while (px > minPx) {
-    ctx.font = `${fontWeight} ${px}px 'Kook', Georgia, serif`;
+    ctx.font = `${fontWeight} ${px}px 'Pelak', Georgia, serif`;
     const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
     if (widest <= maxWidth) break;
     px -= 2;
@@ -161,8 +161,8 @@ export async function renderShareCardDataUrl(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  // Draw hemistichs in Kook Bold (700)
-  ctx.font = `700 ${verseFontPx}px 'Kook', Georgia, serif`;
+  // Draw hemistichs in Pelak Bold (700)
+  ctx.font = `700 ${verseFontPx}px 'Pelak', Georgia, serif`;
   ctx.fillStyle = colors.ink;
   ctx.fillText(m1, width / 2, cursorY);
 
@@ -181,7 +181,7 @@ export async function renderShareCardDataUrl(
     maxTextWidth,
     300,
   );
-  ctx.font = `300 ${fittedMetaPx}px 'Kook', sans-serif`;
+  ctx.font = `300 ${fittedMetaPx}px 'Pelak', sans-serif`;
   ctx.fillText(attributionLine, width / 2, cursorY, maxTextWidth);
 
   // 5. Site URL cleanly at the bottom of the card (artorki.github.io/poems)
