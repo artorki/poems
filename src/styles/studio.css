@@ -257,11 +257,12 @@
 
 /* 3. Ritualistic Fal-e Hafez */
 .fal-canvas {
+  container-type: inline-size;
   flex: 1;
   max-width: var(--max-width-reader);
   width: 100%;
   margin: 0 auto;
-  padding: 2.25rem 1.25rem 4.5rem;
+  padding: 2.25rem 2.5rem 4.5rem;
 }
 
 .fal-intention-stage {

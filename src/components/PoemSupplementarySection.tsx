@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import {
   getPoemEnrichments,
+  isSafeHttpUrl,
   type ContributionKind,
   type PoemCorrectionRecord,
   type PoemManuscriptRecord,
@@ -96,12 +97,26 @@ export function PoemSupplementarySection({
         if (active) setLoadingSimilar(false);
       });
 
+    setZoomedMs(null);
+
     const cleanup = loadPublic(false);
     return () => {
       active = false;
       cleanup();
     };
   }, [manifest, poet, activeBook, poem, sameBookPoems, loadPublic]);
+
+  useEffect(() => {
+    if (!zoomedMs) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setZoomedMs(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [zoomedMs]);
 
   useEffect(() => {
     if (refreshToken > 0) {
@@ -245,7 +260,7 @@ export function PoemSupplementarySection({
                         {s.album && <span> · آلبوم {s.album}</span>}
                         {s.year && <span> ({toPersianDigits(s.year)})</span>}
                       </div>
-                      {s.platformUrl && (
+                      {s.platformUrl && isSafeHttpUrl(s.platformUrl) && (
                         <a
                           href={s.platformUrl}
                           target="_blank"
@@ -300,7 +315,9 @@ export function PoemSupplementarySection({
           ) : (
             <>
               <div className="manuscripts-grid">
-                {manuscripts.map((ms) => (
+                {manuscripts
+                  .filter((ms) => isSafeHttpUrl(ms.imageUrl))
+                  .map((ms) => (
                   <figure key={ms.id} className="manuscript-card">
                     <button
                       type="button"
@@ -408,7 +425,7 @@ export function PoemSupplementarySection({
       )}
 
       {/* Manuscript Lightbox Zoom Modal */}
-      {zoomedMs && (
+      {zoomedMs && isSafeHttpUrl(zoomedMs.imageUrl) && (
         <div
           className="modal-backdrop"
           role="dialog"

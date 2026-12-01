@@ -21,8 +21,13 @@ export function ShareCardModal({ subject, onClose }: ShareCardModalProps) {
   const [rendering, setRendering] = useState(false);
 
   useEffect(() => {
-    if (!subject) return;
+    if (!subject) {
+      setPreviewUrl('');
+      setRendering(false);
+      return;
+    }
     let active = true;
+    setPreviewUrl('');
     setRendering(true);
     renderShareCardDataUrl(subject, layout, palette, fontScale)
       .then((url) => {

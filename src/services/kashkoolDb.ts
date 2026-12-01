@@ -84,13 +84,20 @@ export async function importKashkoolJson(rawJson: string): Promise<number> {
     throw new Error('ساختار پروندهٔ پشتیبان کشکول معتبر نیست.');
   }
 
-  let imported = 0;
+  const entries: KashkoolEntry[] = [];
   for (const item of rawItems) {
     if (!item || typeof item !== 'object') continue;
     const rec = item as Partial<KashkoolEntry>;
     if (!rec.poetSlug || !rec.poemId || !rec.m1) continue;
-    const coupletIndex = typeof rec.coupletIndex === 'number' ? rec.coupletIndex : 0;
-    const entry: KashkoolEntry = {
+    const coupletIndex =
+      typeof rec.coupletIndex === 'number' && Number.isInteger(rec.coupletIndex) && rec.coupletIndex >= 0
+        ? rec.coupletIndex
+        : 0;
+    const createdAt =
+      typeof rec.createdAt === 'number' && Number.isFinite(rec.createdAt)
+        ? rec.createdAt
+        : Date.now();
+    entries.push({
       id: rec.id || makeKashkoolId(rec.poetSlug, rec.poemId, coupletIndex),
       poetSlug: rec.poetSlug,
       poetName: rec.poetName || rec.poetSlug,
@@ -102,10 +109,20 @@ export async function importKashkoolJson(rawJson: string): Promise<number> {
       m2: rec.m2 || '',
       tags: Array.isArray(rec.tags) ? rec.tags.map(String).filter(Boolean) : [],
       note: typeof rec.note === 'string' ? rec.note : '',
-      createdAt: typeof rec.createdAt === 'number' ? rec.createdAt : Date.now(),
-    };
-    await saveKashkoolEntry(entry);
-    imported += 1;
+      createdAt,
+    });
   }
-  return imported;
+
+  if (!entries.length) return 0;
+
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    for (const entry of entries) {
+      store.put(entry);
+    }
+    tx.oncomplete = () => resolve(entries.length);
+    tx.onerror = () => reject(tx.error ?? new Error('خطا در ذخیرهٔ پشتیبان کشکول'));
+  });
 }

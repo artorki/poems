@@ -174,8 +174,15 @@ export async function renderShareCardDataUrl(
   // Draw poet name & poem info directly one line below the verse (lighter weight 300)
   cursorY += attributionGap;
   ctx.fillStyle = colors.muted;
-  ctx.font = `300 ${metaFontPx}px 'Shazde', sans-serif`;
-  ctx.fillText(attributionLine, width / 2, cursorY);
+  const fittedMetaPx = fitSingleLineFontSize(
+    ctx,
+    [attributionLine],
+    metaFontPx,
+    maxTextWidth,
+    300,
+  );
+  ctx.font = `300 ${fittedMetaPx}px 'Shazde', sans-serif`;
+  ctx.fillText(attributionLine, width / 2, cursorY, maxTextWidth);
 
   // 5. Site URL cleanly at the bottom of the card (artorki.github.io/poems)
   const footerY = height - padInner - 48;

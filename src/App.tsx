@@ -85,7 +85,9 @@ export function App() {
         else if (paletteOpen) setPaletteOpen(false);
         else if (typoOpen) setTypoOpen(false);
         else if (menuOpen) setMenuOpen(false);
-        else if (settings.zenMode) updateSettings({ zenMode: false });
+        else if (settings.zenMode && !document.querySelector('[role="dialog"]')) {
+          updateSettings({ zenMode: false });
+        }
       }
     };
 

@@ -143,10 +143,15 @@ export function buildOfflineVisualScansion(
         : rawSyllables.slice(cursor, cursor + share);
     cursor += slice.length;
 
-    const aligned: SyllableUnit[] = symbols.map((weight, sIdx) => ({
-      text: slice[sIdx] ?? (sIdx === symbols.length - 1 ? slice.slice(sIdx).join('') : '·'),
-      weight,
-    }));
+    const aligned: SyllableUnit[] = symbols.map((weight, sIdx) => {
+      let text: string;
+      if (sIdx === symbols.length - 1 && slice.length > symbols.length) {
+        text = slice.slice(sIdx).join('');
+      } else {
+        text = slice[sIdx] ?? '·';
+      }
+      return { text, weight };
+    });
 
     return {
       rokn: arkanList[idx] ?? `رکن ${idx + 1}`,

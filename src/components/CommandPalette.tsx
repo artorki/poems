@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import type { CorpusManifest, SearchResultItem } from '../types/corpus';
-import { normalizePersian, toPersianDigits } from '../utils/persian';
+import { includesPersianLoose, normalizePersian, toPersianDigits } from '../utils/persian';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -34,7 +34,7 @@ export function CommandPalette({ open, manifest, onClose, onSelect }: CommandPal
       }
       worker.postMessage({
         type: 'init',
-        baseUrl: window.location.href,
+        baseUrl: document.baseURI,
         shards: manifest.global_search_shards,
         poetNames,
       });
@@ -72,12 +72,13 @@ export function CommandPalette({ open, manifest, onClose, onSelect }: CommandPal
 
   // Instant synchronous poet matching
   const poetResults = useMemo<SearchResultItem[]>(() => {
-    const norm = normalizePersian(query);
+    const trimmed = query.trim();
+    const norm = normalizePersian(trimmed);
     const list = norm
       ? manifest.poets.filter(
           (p) =>
-            normalizePersian(p.name).includes(norm) ||
-            normalizePersian(p.era).includes(norm) ||
+            includesPersianLoose(p.name, trimmed) ||
+            includesPersianLoose(p.era, trimmed) ||
             p.slug.includes(norm.toLowerCase()),
         )
       : manifest.poets.slice(0, 8);

@@ -80,6 +80,18 @@ export function ContributionModal({
     setOutcome(null);
   }, [context]);
 
+  useEffect(() => {
+    if (!context) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [context, onClose]);
+
   if (!context) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -133,8 +145,10 @@ export function ContributionModal({
     setSubmitting(false);
     setOutcome(res);
 
-    if (res.ok && res.status === 'approved') {
-      onApproved();
+    if (res.ok && (res.status === 'approved' || res.status === 'pending')) {
+      if (res.status === 'approved') {
+        onApproved();
+      }
       setSuggestedText('');
       setSourceNote('');
       setSongTitle('');

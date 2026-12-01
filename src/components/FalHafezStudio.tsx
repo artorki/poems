@@ -27,6 +27,8 @@ const THEME_INTERPRETATIONS: Record<string, string> = {
     'فصل نوشدن و برآمدن نشانه‌های امید در پیش است. همان‌گونه که پس از زمستان بهار می‌رسد، دگرگونی خوشایندی در مسیر شماست.',
   'پند و حکمت':
     'تدبیر، خویشتن‌داری و مشورت با اهل خرد کلید موفقیت در نیت شماست. از تصمیم‌های هیجانی بپرهیزید و بر اصول خود استوار بمانید.',
+  'حماسه و پهلوانی':
+    'این غزل نشان از دلیری، بلندهمتی و ایستادگی در برابر دشواری‌ها دارد. با عزم راسخ و تکیه بر شرافت و پیمان خود پیش بروید که پیروزی از آنِ پایداران است.',
   'شکایت از روزگار':
     'اگرچه دشواری‌هایی از ناسازگاری زمانه پدید آمده، اما این تنگنا پایدار نیست؛ پایداری و بلندنظری شما بر ناملایمات چیره خواهد شد.',
 };
@@ -63,7 +65,9 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
   const [revealed, setRevealed] = useState<{ poem: PoemRecord; shahedIndex: number } | null>(null);
   const [interpretationOpen, setInterpretationOpen] = useState(false);
   const [aiFal, setAiFal] = useState<FalAiResult | null>(null);
+  const [aiFalError, setAiFalError] = useState<string>('');
   const [loadingAiFal, setLoadingAiFal] = useState(false);
+  const falReqIdRef = useRef(0);
 
   const hafezPoet = manifest.poets.find((p) => p.slug === 'hafez');
   const ghazaliatBook =
@@ -102,17 +106,24 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
       if (m2.length > maxLen) maxLen = m2.length;
     }
     const vwFactor = Math.max(2.35, Math.min(3.55, 118 / maxLen));
-    return { fontSize: `calc(min(1.15rem, ${vwFactor.toFixed(2)}vw) * var(--reader-font-scale, 1))` };
+    const cqwCap = Math.max(1.65, Math.min(3.6, 102 / maxLen));
+    return {
+      ['--poem-vw-factor' as string]: `${vwFactor.toFixed(2)}vw`,
+      ['--poem-cqw-cap' as string]: `${cqwCap.toFixed(2)}cqw`,
+    };
   }, [revealed]);
 
   const revealRandomFal = useCallback(() => {
     if (!ghazals.length) return;
+    falReqIdRef.current += 1;
     const poem = ghazals[Math.floor(Math.random() * ghazals.length)];
     const maxIdx = Math.max(1, poem.couplets.length - 1);
     const shahedIndex = Math.min(maxIdx - 1, Math.floor(Math.random() * maxIdx));
     setRevealed({ poem, shahedIndex });
     setInterpretationOpen(false);
     setAiFal(null);
+    setAiFalError('');
+    setLoadingAiFal(false);
     setHolding(false);
     setHoldProgress(0);
   }, [ghazals]);
@@ -128,6 +139,10 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
 
   const startHold = useCallback(() => {
     if (loadingCorpus || !ghazals.length) return;
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
     setHolding(true);
     holdStartRef.current = performance.now();
     const durationMs = 850;
@@ -154,18 +169,25 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
 
   const handleRequestDeepInterpretation = async () => {
     if (!revealed) return;
+    const reqId = ++falReqIdRef.current;
     setLoadingAiFal(true);
+    setAiFalError('');
     const shahedPair = revealed.poem.couplets[revealed.shahedIndex] ?? revealed.poem.couplets[0];
     const openingPair = revealed.poem.couplets[0];
     const res = await interpretFalHafezWithGas({
       poemId: revealed.poem.id,
       shahedIndex: revealed.shahedIndex,
       poemTitle: revealed.poem.title,
-      opening: `${openingPair[0]} / ${openingPair[1]}`,
-      shahed: `${shahedPair[0]} / ${shahedPair[1]}`,
+      opening: openingPair[1] ? `${openingPair[0]} / ${openingPair[1]}` : openingPair[0],
+      shahed: shahedPair[1] ? `${shahedPair[0]} / ${shahedPair[1]}` : shahedPair[0],
     });
+    if (falReqIdRef.current !== reqId) return;
     setLoadingAiFal(false);
-    if (res) setAiFal(res);
+    if (res) {
+      setAiFal(res);
+    } else {
+      setAiFalError('دریافت تعبیر هوشمند از سرور GAS میسر نشد؛ اتصال یا تنظیمات Web App را بررسی کنید.');
+    }
   };
 
   const radius = 78;
@@ -283,9 +305,15 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
                 <span className="couplet-margin-num" aria-hidden="true">
                   {toPersianDigits(idx + 1)}
                 </span>
-                <p className="hemistich">{m1}</p>
-                <span className="couplet-ornament" aria-hidden="true">❖</span>
-                <p className="hemistich">{m2}</p>
+                {m2 ? (
+                  <>
+                    <p className="hemistich">{m1}</p>
+                    <span className="couplet-ornament" aria-hidden="true">❖</span>
+                    <p className="hemistich">{m2}</p>
+                  </>
+                ) : (
+                  <p className="hemistich hemistich-single">{m1}</p>
+                )}
               </div>
             ))}
           </div>
@@ -340,6 +368,11 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
                           {loadingAiFal ? 'در حال دریافت شرح تفصیلی...' : 'دریافت تعبیر تفصیلی هوشمند (GAS)'}
                         </span>
                       </button>
+                    )}
+                    {aiFalError && (
+                      <p style={{ margin: '0.65rem 0 0', fontSize: 'var(--text-xs)', color: 'var(--accent-ruby)' }}>
+                        {aiFalError}
+                      </p>
                     )}
                   </>
                 )}

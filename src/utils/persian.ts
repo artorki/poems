@@ -26,30 +26,55 @@ export function normalizePersian(text: string): string {
 
 /**
  * ZWNJ-tolerant Persian inclusion check:
- * Matches whether the user typed "می‌شود" (ZWNJ), "می شود" (space), or "میشود" (joined).
+ * Matches whether the user typed "می‌شود" (ZWNJ), "می شود" (space), or "میشود" (joined),
+ * while guarding against fusing unrelated multi-word boundaries when checking compact forms.
  */
 export function includesPersianLoose(haystack: string, needle: string): boolean {
   const hNorm = normalizePersian(haystack);
   const nNorm = normalizePersian(needle);
   if (!nNorm) return true;
 
-  const hSpaced = hNorm.replace(/\u200c/g, ' ').replace(/\s+/g, ' ');
-  const nSpaced = nNorm.replace(/\u200c/g, ' ').replace(/\s+/g, ' ');
+  const hSpaced = hNorm.replace(/\u200c/g, ' ').replace(/\s+/g, ' ').trim();
+  const nSpaced = nNorm.replace(/\u200c/g, ' ').replace(/\s+/g, ' ').trim();
   if (hSpaced.includes(nSpaced)) return true;
 
-  const hCompact = hNorm.replace(/[\u200c\s]+/g, '');
   const nCompact = nNorm.replace(/[\u200c\s]+/g, '');
-  return hCompact.includes(nCompact);
+  if (!nCompact) return true;
+
+  // Match ZWNJ-joined words ("می‌شود" -> "میشود") or adjacent pairs ("می شود" -> "میشود")
+  // per segment without fusing across punctuation/hemistich boundaries.
+  const segments = hNorm.split(/\s*[|/\\،؛:.؟!]\s*/);
+  for (const seg of segments) {
+    const words = seg.split(' ').filter(Boolean);
+    for (let i = 0; i < words.length; i++) {
+      const wCompact = words[i].replace(/\u200c+/g, '');
+      if (wCompact.includes(nCompact)) return true;
+      if (i + 1 < words.length) {
+        const pairCompact = wCompact + words[i + 1].replace(/\u200c+/g, '');
+        if (pairCompact.includes(nCompact)) return true;
+      }
+      if (i + 2 < words.length && nSpaced.includes(' ')) {
+        const tripleCompact =
+          wCompact +
+          words[i + 1].replace(/\u200c+/g, '') +
+          words[i + 2].replace(/\u200c+/g, '');
+        if (tripleCompact.includes(nCompact)) return true;
+      }
+    }
+  }
+  return false;
 }
 
-/** Deterministic day-of-year integer used for selecting the Featured Daily Couplet. */
+/** Deterministic day-of-year integer used for selecting the Featured Daily Couplet (DST-safe). */
 export function getDailySeed(date: Date = new Date()): number {
   const year = date.getFullYear();
-  const start = new Date(year, 0, 0);
-  const diff = date.getTime() - start.getTime();
-  const dayOfYear = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const todayUtc = Date.UTC(year, date.getMonth(), date.getDate());
+  const startUtc = Date.UTC(year, 0, 0);
+  const dayOfYear = Math.floor((todayUtc - startUtc) / (1000 * 60 * 60 * 24));
   return year * 400 + dayOfYear;
 }
+
+const EDGE_PUNCT_ONLY_RE = /^[.,،؛:؟!«»"'()[\]{}\-—–…□*•·/\\]+$/;
 
 /** Highlight a trailing radif substring inside a hemistich if present. */
 export function splitRadifHighlight(
@@ -66,12 +91,17 @@ export function splitRadifHighlight(
     return { before: hemistich, match: '' };
   }
   const radifWordCount = normRadif.split(' ').length;
-  const words = trimmed.split(/\s+/);
-  if (words.length <= radifWordCount) {
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  let meaningfulEnd = words.length;
+  while (meaningfulEnd > 0 && EDGE_PUNCT_ONLY_RE.test(words[meaningfulEnd - 1])) {
+    meaningfulEnd -= 1;
+  }
+  if (meaningfulEnd <= radifWordCount) {
     return { before: hemistich, match: '' };
   }
-  const before = words.slice(0, words.length - radifWordCount).join(' ') + ' ';
-  const match = words.slice(words.length - radifWordCount).join(' ');
+  const splitIdx = meaningfulEnd - radifWordCount;
+  const before = words.slice(0, splitIdx).join(' ') + ' ';
+  const match = words.slice(splitIdx).join(' ');
   return { before, match };
 }
 
@@ -93,25 +123,41 @@ export function tokenizeHemistichWithRhyme(
   const words = hemistich.trim().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
 
+  let meaningfulEnd = words.length;
+  while (meaningfulEnd > 0 && EDGE_PUNCT_ONLY_RE.test(words[meaningfulEnd - 1])) {
+    meaningfulEnd -= 1;
+  }
+
   let radifCount = 0;
+  let radifMatched = false;
   if (isRhymingLine && radif) {
-    const normLine = normalizePersian(hemistich);
-    const normRadif = normalizePersian(radif);
-    if (normRadif && normLine.endsWith(normRadif)) {
+    const normLine = normalizePersian(hemistich).replace(/\u200c/g, ' ');
+    const normRadif = normalizePersian(radif).replace(/\u200c/g, ' ');
+    if (normRadif && (normLine === normRadif || normLine.endsWith(` ${normRadif}`))) {
       radifCount = normRadif.split(' ').length;
+      radifMatched = true;
     }
   }
 
-  const radifStartIdx = radifCount > 0 && words.length > radifCount ? words.length - radifCount : -1;
-  const qafiehIdx =
-    isRhymingLine && qafieh
-      ? radifStartIdx > 0
-        ? radifStartIdx - 1
-        : words.length - 1
+  const radifStartIdx =
+    radifMatched && radifCount > 0 && meaningfulEnd > radifCount
+      ? meaningfulEnd - radifCount
       : -1;
 
+  let qafiehIdx = -1;
+  if (isRhymingLine && qafieh && (!radif || radifMatched)) {
+    const candidateIdx = radifStartIdx > 0 ? radifStartIdx - 1 : meaningfulEnd - 1;
+    if (candidateIdx >= 0 && candidateIdx < words.length) {
+      const normCandidate = normalizePersian(words[candidateIdx]).replace(/\u200c/g, '');
+      const normQafieh = normalizePersian(qafieh).replace(/\u200c/g, '');
+      if (normQafieh && normCandidate.endsWith(normQafieh)) {
+        qafiehIdx = candidateIdx;
+      }
+    }
+  }
+
   return words.map((word, idx) => {
-    if (radifStartIdx >= 0 && idx >= radifStartIdx) {
+    if (radifStartIdx >= 0 && idx >= radifStartIdx && idx < meaningfulEnd) {
       return { word, role: 'radif' };
     }
     if (idx === qafiehIdx) {

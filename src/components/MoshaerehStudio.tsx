@@ -14,7 +14,7 @@ const PERSIAN_ALPHABET = [
   'ص', 'ض', 'ط', 'ظ', 'ع', 'غ', 'ف', 'ق', 'ک', 'گ', 'ل', 'م', 'ن', 'و', 'ه', 'ی',
 ] as const;
 
-const SILENT_HE_EXCEPTIONS = new Set(['ماه', 'شاه', 'راه', 'چاه', 'گاه', 'نگاه', 'سپاه', 'کلاه', 'گناه', 'آه', 'مه', 'شه', 'ره', 'ده', 'به', 'که', 'چه', 'نه']);
+const SILENT_HE_EXCEPTIONS = new Set(['ماه', 'شاه', 'راه', 'چاه', 'گاه', 'نگاه', 'سپاه', 'کلاه', 'گناه', 'اه', 'مه', 'شه', 'ره', 'ده', 'به', 'که', 'چه', 'نه']);
 const PERSIAN_LETTER_SET = new Set<string>(PERSIAN_ALPHABET);
 
 function detectEndingLetter(verse: string, phoneticSilentHe: boolean): string | null {
@@ -56,6 +56,7 @@ export function MoshaerehStudio({ manifest, onOpenPoem }: MoshaerehStudioProps) 
   const [phoneticSilentHe, setPhoneticSilentHe] = useState<boolean>(false);
 
   const [payload, setPayload] = useState<MoshaerehLetterPayload | null>(null);
+  const [silentHePayload, setSilentHePayload] = useState<MoshaerehLetterPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -71,16 +72,30 @@ export function MoshaerehStudio({ manifest, onOpenPoem }: MoshaerehStudioProps) 
     return map;
   }, [manifest.poets]);
 
-  const primaryLetter = startLetter || endLetter || 'ا';
+  const primaryLetter = startLetter || endLetter;
 
   useEffect(() => {
+    if (!primaryLetter) {
+      setPayload(null);
+      setSilentHePayload(null);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
     let active = true;
     setLoading(true);
     setError(null);
-    loadMoshaerehLetter(primaryLetter)
-      .then((data) => {
+
+    const needsExtraHe = Boolean(!startLetter && endLetter && phoneticSilentHe && endLetter !== 'ه');
+    Promise.all([
+      loadMoshaerehLetter(primaryLetter),
+      needsExtraHe ? loadMoshaerehLetter('ه') : Promise.resolve(null),
+    ])
+      .then(([data, heData]) => {
         if (active) {
           setPayload(data);
+          setSilentHePayload(heData);
           setLoading(false);
         }
       })
@@ -93,10 +108,10 @@ export function MoshaerehStudio({ manifest, onOpenPoem }: MoshaerehStudioProps) 
     return () => {
       active = false;
     };
-  }, [primaryLetter]);
+  }, [primaryLetter, startLetter, endLetter, phoneticSilentHe]);
 
   const filteredEntries = useMemo<MoshaerehEntry[]>(() => {
-    if (!payload) return [];
+    if (!payload || (!startLetter && !endLetter)) return [];
     let list: MoshaerehEntry[];
     if (startLetter && endLetter) {
       list = payload.starts_with.filter((entry) => {
@@ -105,6 +120,23 @@ export function MoshaerehStudio({ manifest, onOpenPoem }: MoshaerehStudioProps) 
       });
     } else if (startLetter) {
       list = payload.starts_with;
+    } else if (phoneticSilentHe) {
+      if (endLetter === 'ه') {
+        list = payload.ends_with.filter((entry) => detectEndingLetter(entry.m2, true) === 'ه');
+      } else {
+        const extra = silentHePayload
+          ? silentHePayload.ends_with.filter((entry) => detectEndingLetter(entry.m2, true) === endLetter)
+          : [];
+        const seen = new Set<string>();
+        list = [];
+        for (const entry of [...payload.ends_with, ...extra]) {
+          const key = `${entry.id}-${entry.b}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            list.push(entry);
+          }
+        }
+      }
     } else {
       list = payload.ends_with;
     }
@@ -113,7 +145,7 @@ export function MoshaerehStudio({ manifest, onOpenPoem }: MoshaerehStudioProps) 
       list = list.filter((e) => e.p === poetFilter);
     }
     return list;
-  }, [payload, startLetter, endLetter, poetFilter, phoneticSilentHe]);
+  }, [payload, silentHePayload, startLetter, endLetter, poetFilter, phoneticSilentHe]);
 
   const handleMatrixClick = (letter: string, target: 'start' | 'end') => {
     if (target === 'start') {
@@ -131,6 +163,7 @@ export function MoshaerehStudio({ manifest, onOpenPoem }: MoshaerehStudioProps) 
       const pool = poetFilter
         ? data.starts_with.filter((e) => e.p === poetFilter)
         : data.starts_with;
+      const usedFallbackPoet = Boolean(poetFilter && !pool.length && data.starts_with.length);
       const candidates = pool.length ? pool : data.starts_with;
       if (!candidates.length) {
         setPracticeHint(`بیتی با حرف «${letter}» یافت نشد.`);
@@ -152,7 +185,11 @@ export function MoshaerehStudio({ manifest, onOpenPoem }: MoshaerehStudioProps) 
           letter: nextLetter,
         },
       ]);
-      setPracticeHint(`نوبت شماست — بیتی با حرف «${nextLetter}» بنویسید.`);
+      setPracticeHint(
+        usedFallbackPoet
+          ? `بیتی با حرف «${letter}» از ${poetNameMap[poetFilter] ?? poetFilter} یافت نشد و از کل گنجینه پاسخ داده شد — نوبت شماست: بیتی با حرف «${nextLetter}» بنویسید.`
+          : `نوبت شماست — بیتی با حرف «${nextLetter}» بنویسید.`,
+      );
     } catch {
       setPracticeHint('خطا در دریافت بیت پاسخ از گنجینه.');
     } finally {
@@ -367,7 +404,12 @@ export function MoshaerehStudio({ manifest, onOpenPoem }: MoshaerehStudioProps) 
           </div>
 
           {/* Results */}
-          {loading ? (
+          {!startLetter && !endLetter ? (
+            <div className="editorial-state">
+              <h2>حرف آغازین یا پایانی را انتخاب کنید</h2>
+              <p>برای مشاهدهٔ ابیات مشاعره، دست‌کم یکی از حروف جدول بالا را برگزینید.</p>
+            </div>
+          ) : loading ? (
             <div className="editorial-state">
               <h2>در حال بارگذاری ابیات حرف «{primaryLetter}»...</h2>
             </div>

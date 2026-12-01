@@ -60,10 +60,11 @@
 
 /* Main Reading Canvas */
 .reader-canvas {
+  container-type: inline-size;
   max-width: var(--max-width-reader);
   width: 100%;
   margin: 0 auto;
-  padding: 2.25rem 1.5rem 5rem;
+  padding: 2.25rem 2.5rem 5rem;
   transition: padding var(--transition-zen);
 }
 
@@ -177,7 +178,7 @@
   width: 100%;
   font-family: var(--reader-font);
   font-weight: var(--reader-font-weight);
-  font-size: var(--reader-font-size);
+  font-size: min(calc(1.15rem * var(--reader-font-scale, 1)), var(--poem-cqw-cap, 3.6cqw));
   line-height: var(--reader-line-height);
   letter-spacing: var(--reader-letter-spacing);
 }
@@ -281,6 +282,25 @@
   font-weight: var(--reader-font-weight);
   font-size: var(--reader-font-size);
   line-height: var(--reader-line-height);
+}
+
+.freeverse-couplet {
+  padding: 0.35rem 0.65rem;
+  cursor: pointer;
+  border-inline-start: 2px solid transparent;
+  transition: background-color var(--transition-tactile), border-color var(--transition-tactile);
+}
+
+.freeverse-couplet:hover,
+.freeverse-couplet[data-selected='true'] {
+  background-color: var(--bg-elevated);
+  border-inline-start-color: var(--accent-ruby);
+}
+
+.freeverse-couplet[data-highlighted='true'] {
+  background-color: var(--accent-ruby-soft);
+  border-inline-start-color: var(--accent-ruby);
+  animation: coupletArrivePulse 1.4s ease-out 1;
 }
 
 .freeverse-line {
@@ -782,6 +802,7 @@
 
   .couplets-sheet {
     gap: 1rem;
+    font-size: calc(min(1.15rem, var(--poem-vw-factor, 3.5vw)) * var(--reader-font-scale, 1));
   }
 
   /* Stack both hemistichs cleanly, centered, strictly single-line */

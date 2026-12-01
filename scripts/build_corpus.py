@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import statistics
 import sys
 import warnings
 import zipfile
@@ -34,7 +35,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from prosody_engine import estimate_meter
-from reclassify_themes import classify_poem_themes
+from reclassify_themes import WEIGHTED_THEMES, classify_poem_themes
 
 warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 
@@ -163,8 +164,8 @@ POET_ERA_MAP: Dict[str, str] = {
     "mhdi-akhvan-sals": "قرن ۱۴ (معاصر - نیمایی)",
     "shrab-sphri": "قرن ۱۴ (معاصر - نو)",
     "frvgh-frkhzad": "قرن ۱۴ (معاصر - نو)",
-    "mhmdrza-shfiEi-kdkni": "قرن ۱۴ (معاصر)",
-    "mhmdEli-bhmni": "قرن ۱۴ (معاصر)",
+    "mhmdrza-shfiei-kdkni": "قرن ۱۴ (معاصر)",
+    "mhmdeli-bhmni": "قرن ۱۴ (معاصر)",
     "fazl-nzri": "قرن ۱۴ (معاصر)",
     "shiva-frazmnd": "قرن ۱۴ (معاصر)",
 }
@@ -330,9 +331,15 @@ def detect_poem_form(
         return "قصیده"
 
     if poet_slug in MODERN_FREE_VERSE_POETS:
-        # Check if couplets look irregular (unbalanced lengths or empty m2)
-        if any(not c[1] for c in couplets):
+        if "سپید" in combined or any(not c[1] for c in couplets):
             return "شعر نو"
+        lines = [m for c in couplets for m in c if m]
+        if len(lines) >= 4:
+            lens = [len(ln) for ln in lines]
+            ratio = max(lens) / max(1, min(lens))
+            stdev = statistics.pstdev(lens)
+            if ratio >= 2.15 or stdev >= 6.2:
+                return "شعر نو"
 
     n_couplets = len(couplets)
     if n_couplets == 2:
@@ -355,7 +362,7 @@ def extract_radif_and_qafieh(
     if form not in ("غزل", "قصیده", "رباعی", "قطعه") or len(couplets) < 2:
         return "", ""
 
-    # Collect rhyming hemistichs (m2 of each couplet; include m1 of couplet 0 if monorhyme matla)
+    # Collect rhyming hemistichs (m2 of each couplet)
     rhyme_lines: List[List[str]] = []
     for c in couplets:
         if len(c) >= 2 and c[1]:
@@ -382,7 +389,7 @@ def extract_radif_and_qafieh(
             break
 
     radif_words.reverse()
-    radif = " ".join(radif_words)
+    radif = " ".join(radif_words).strip("\u200c ")
 
     # Extract qafieh candidate words immediately preceding the radif
     offset = len(radif_words) + 1
@@ -394,7 +401,7 @@ def extract_radif_and_qafieh(
     if not qafieh_candidates:
         return radif, ""
 
-    # Find longest common suffix (1 to 4 chars) shared by >= 60% of qafieh words
+    # Find longest common suffix (1 to 3 chars) shared by >= 55% of qafieh words
     best_suffix = ""
     q_threshold = max(2, int(len(qafieh_candidates) * 0.55))
     for slen in (3, 2, 1):
@@ -402,8 +409,9 @@ def extract_radif_and_qafieh(
         if not suffixes:
             continue
         top_suf, top_cnt = Counter(suffixes).most_common(1)[0]
-        if top_cnt >= q_threshold:
-            best_suffix = top_suf
+        cleaned_suf = top_suf.strip("\u200c")
+        if top_cnt >= q_threshold and cleaned_suf:
+            best_suffix = cleaned_suf
             break
 
     return radif, best_suffix
@@ -691,7 +699,7 @@ def parse_epub_poems(epub_path: Path, poet_slug: str) -> Dict[str, Any]:
         return {
             "slug": poet_slug,
             "name": poet_name,
-            "era": POET_ERA_MAP.get(poet_slug, "کلاسیک"),
+            "era": POET_ERA_MAP.get(poet_slug.lower(), "کلاسیک"),
             "bio_short": bio_short,
             "book_order": [b for b in book_order if books_poems.get(b)],
             "books_poems": books_poems,
@@ -843,18 +851,21 @@ def build_corpus() -> None:
                 if poem["meter_hint"]:
                     total_meter_tagged += 1
 
-                # Theme tracking
+                # Theme tracking (diverse samples up to 48 per theme, max 3 per poet)
                 for tname in poem["themes"]:
                     theme_counts[tname] += 1
-                    if len(theme_samples[tname]) < 40:
-                        theme_samples[tname].append(
-                            {
-                                "p": poet_slug,
-                                "id": poem["id"],
-                                "t": poem["title"],
-                                "b": couplets[0][0] if couplets else "",
-                            }
-                        )
+                    samples = theme_samples[tname]
+                    if len(samples) < 48:
+                        poet_seen = sum(1 for s in samples if s["p"] == poet_slug)
+                        if poet_seen < 3:
+                            samples.append(
+                                {
+                                    "p": poet_slug,
+                                    "id": poem["id"],
+                                    "t": poem["title"],
+                                    "b": couplets[0][0] if couplets else "",
+                                }
+                            )
 
                 # Mosha'ereh indexing (genuine two-hemistich metrical couplets only)
                 if poem["form"] not in ("نثر", "شعر نو") and poet_slug not in PROSE_POETS:
@@ -915,12 +926,13 @@ def build_corpus() -> None:
                 poem_cursor += cm["count"]
                 for poem in chunk_slice:
                     first_c = poem["couplets"][0]
-                    first_norm = normalize_persian(
-                        f"{first_c[0]} {first_c[1]}".strip(), unify_alef=True
+                    first_display = normalize_persian(
+                        f"{first_c[0]} {first_c[1]}".strip(), unify_alef=False
                     )
+                    title_display = normalize_persian(poem["title"], unify_alef=False)
                     title_norm = normalize_persian(poem["title"], unify_alef=True)
                     global_search_entries.append(
-                        [poem["id"], poet_slug, book_slug, chunk_file, title_norm, first_norm]
+                        [poem["id"], poet_slug, book_slug, chunk_file, title_display, first_display]
                     )
                     # Compact normalized full-text search entry per poem
                     full_norm = normalize_persian(
@@ -1030,17 +1042,17 @@ def build_corpus() -> None:
             "size_bytes": len(encoded),
         }
 
-    # Write Themes Catalog (/public/data/themes.json)
+    # Write Themes Catalog (/public/data/themes.json) using upgraded weighted lexicon
     themes_payload = {
         "themes": [
             {
                 "id": t["id"],
                 "name": t["name"],
                 "poem_count": theme_counts[t["name"]],
-                "keywords": t["keywords"],
+                "keywords": t["core"] + t["domain"][:10],
                 "samples": theme_samples[t["name"]],
             }
-            for t in THEMES_LEXICON
+            for t in WEIGHTED_THEMES
         ]
     }
     (OUTPUT_DATA_DIR / "themes.json").write_bytes(

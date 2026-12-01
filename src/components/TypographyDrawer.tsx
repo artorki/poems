@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Moon, RotateCcw, Sun, X } from 'lucide-react';
 import {
   getGasEndpoint,
@@ -33,14 +33,24 @@ export function TypographyDrawer({
   const [gasStatus, setGasStatus] = useState<string>('');
   const [testingGas, setTestingGas] = useState(false);
 
+  useEffect(() => {
+    if (open) {
+      setGasUrl(getGasEndpoint());
+      setGasStatus('');
+    }
+  }, [open]);
+
   if (!open) return null;
 
   const handleSaveGas = () => {
     setGasEndpoint(gasUrl);
+    const activeAfter = getGasEndpoint();
     setGasStatus(
       gasUrl.trim()
         ? 'نشانی سرور ذخیره شد. برای اطمینان «بررسی اتصال» را بزنید.'
-        : 'حالت کاملاً آفلاین فعال است (بدون وابستگی به سرور خارجی).',
+        : activeAfter
+          ? 'نشانی سفارشی حذف شد؛ نشانی پیش‌فرض بیلد فعال است.'
+          : 'حالت کاملاً آفلاین فعال است (بدون وابستگی به سرور خارجی).',
     );
   };
 

@@ -24,16 +24,35 @@ const FORMS_LIST = ['غزل', 'رباعی', 'مثنوی', 'قصیده', 'قطع�
 const COMMON_METERS = [
   'هزج مثمن سالم',
   'هزج مسدس محذوف',
+  'هزج مثمن اخرب',
+  'هزج مثمن اخرب مکفوف محذوف',
+  'هزج مسدس اخرب مقبوض محذوف',
+  'هزج مثمن مقبوض',
   'رمل مثمن محذوف',
+  'رمل مثمن سالم',
   'رمل مسدس محذوف',
   'رمل مثمن مخبون محذوف',
+  'رمل مثمن مشکول',
+  'رمل مسدس مخبون محذوف',
+  'مضارع مثمن اخرب',
   'مضارع مثمن اخرب مکفوف محذوف',
+  'مضارع مسدس اخرب',
   'مجتث مثمن مخبون محذوف',
+  'مجتث مثمن مخبون اصلم',
   'متقارب مثمن محذوف',
   'متقارب مثمن سالم',
+  'متقارب مثمن اثلم',
   'خفیف مسدس مخبون محذوف',
+  'رجز مثمن سالم',
+  'رجز مثمن مطوی مخبون',
+  'رجز مسدس سالم',
   'سریع مسدس مطوی مکشوف',
+  'منسرح مثمن مطوی مکشوف',
+  'منسرح مثمن مطوی منحور',
+  'متدارک مثمن مخبون',
+  'کامل مثمن سالم',
   'رباعی (هزج اخرب مقبوض ابتر)',
+  'رباعی (هزج اخرب مکفوف مجبوب)',
 ];
 
 const THEMES_LIST = [
@@ -50,22 +69,39 @@ const THEMES_LIST = [
 function renderHighlighted(text: string, rawQuery: string): React.ReactNode {
   const trimmed = rawQuery.trim().replace(/^"|"$/g, '');
   const normTokens = normalizePersian(trimmed)
+    .replace(/\u200c/g, ' ')
     .split(' ')
     .filter((t) => t.length >= 2);
   if (!normTokens.length || !text) return text;
 
-  const words = text.split(/(\s+)/);
-  return words.map((part, idx) => {
-    if (!part.trim()) return part;
-    const hit = normTokens.some((tok) => includesPersianLoose(part, tok));
-    return hit ? (
+  const parts = text.split(/(\s+)/);
+  const hitIndices = new Set<number>();
+
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (!part.trim()) continue;
+    if (normTokens.some((tok) => includesPersianLoose(part, tok))) {
+      hitIndices.add(i);
+    }
+    // Match ZWNJ-split words like "می شود" when query was "می‌شود" or "میشود"
+    if (i + 2 < parts.length && parts[i + 2].trim()) {
+      const pair = `${part} ${parts[i + 2]}`;
+      if (normTokens.some((tok) => includesPersianLoose(pair, tok))) {
+        hitIndices.add(i);
+        hitIndices.add(i + 2);
+      }
+    }
+  }
+
+  return parts.map((part, idx) =>
+    hitIndices.has(idx) ? (
       <mark key={idx} className="search-highlight">
         {part}
       </mark>
     ) : (
       part
-    );
-  });
+    ),
+  );
 }
 
 export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
@@ -153,6 +189,7 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
   };
 
   const resetFilters = () => {
+    reqIdRef.current += 1;
     setQuery('');
     setPoetSlug('');
     setBookSlug('');
@@ -160,6 +197,7 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
     setMeter('');
     setTheme('');
     setHits([]);
+    setProgress({ scanned: 0, total: 0 });
     setHasSearched(false);
     setSearching(false);
   };

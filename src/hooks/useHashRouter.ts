@@ -28,6 +28,14 @@ export type AppRoute =
   | { view: 'discover' }
   | { view: 'kashkool' };
 
+function safeDecode(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 function parseHash(hash: string): AppRoute {
   const raw = hash.replace(/^#\/?/, '').trim();
   if (!raw) {
@@ -38,9 +46,9 @@ function parseHash(hash: string): AppRoute {
   const params = new URLSearchParams(queryPart ?? '');
   const bParam = params.get('b');
   const coupletIndex =
-    bParam !== null && !Number.isNaN(Number(bParam)) ? Number(bParam) : undefined;
+    bParam !== null && /^\d+$/.test(bParam) ? Number(bParam) : undefined;
 
-  const parts = pathPart.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
+  const parts = pathPart.split('/').filter(Boolean).map(safeDecode);
   const head = parts[0];
 
   if (head === 'poets') return { view: 'poets' };

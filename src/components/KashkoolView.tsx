@@ -24,14 +24,18 @@ export function KashkoolView({ onOpenPoem, onOpenShareCard }: KashkoolViewProps)
   const [draftNote, setDraftNote] = useState('');
   const [draftTags, setDraftTags] = useState('');
   const [statusMessage, setStatusMessage] = useState<string>('');
+  const [errorMessage, setErrorMessage] = useState<string>('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
+    setErrorMessage('');
     try {
       const list = await listKashkool();
       setEntries(list);
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'خطا در گشودن کشکول محلی مرورگر');
     } finally {
       setLoading(false);
     }
@@ -78,26 +82,38 @@ export function KashkoolView({ onOpenPoem, onOpenShareCard }: KashkoolViewProps)
       note: draftNote.trim(),
       tags: parsedTags,
     };
-    await saveKashkoolEntry(updated);
-    setEditingId(null);
-    await refresh();
+    try {
+      await saveKashkoolEntry(updated);
+      setEditingId(null);
+      await refresh();
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'خطا در ذخیرهٔ یادداشت');
+    }
   };
 
   const handleDelete = async (id: string) => {
-    await deleteKashkoolEntry(id);
-    await refresh();
+    try {
+      await deleteKashkoolEntry(id);
+      await refresh();
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'خطا در حذف بیت از کشکول');
+    }
   };
 
   const handleExport = async () => {
-    const json = await exportKashkoolJson();
-    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kashkool-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setStatusMessage('نسخهٔ پشتیبان کشکول با موفقیت ذخیره شد.');
+    try {
+      const json = await exportKashkoolJson();
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `kashkool-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setStatusMessage('نسخهٔ پشتیبان کشکول با موفقیت ذخیره شد.');
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'خطا در تهیهٔ خروجی JSON');
+    }
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -149,6 +165,21 @@ export function KashkoolView({ onOpenPoem, onOpenShareCard }: KashkoolViewProps)
           />
         </div>
       </header>
+
+      {errorMessage && (
+        <div
+          style={{
+            padding: '0.75rem 1rem',
+            marginBottom: '1.25rem',
+            border: '1px solid var(--accent-ruby-border)',
+            backgroundColor: 'var(--accent-ruby-soft)',
+            color: 'var(--accent-ruby)',
+            fontSize: '0.84rem',
+          }}
+        >
+          {errorMessage}
+        </div>
+      )}
 
       {statusMessage && (
         <div

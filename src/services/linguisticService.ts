@@ -90,7 +90,7 @@ function stemCandidates(rawWord: string): string[] {
   const norm = normalizePersian(rawWord);
   if (!norm) return [];
   const candidates = [norm];
-  const suffixes = ['های', 'ها', 'ان', 'ات', 'ام', 'ات', 'اش', 'یم', 'ید', 'ند', 'م', 'ت', 'ش', 'ی', 'ا'];
+  const suffixes = ['های', 'ها', 'ان', 'ات', 'ام', 'اش', 'یم', 'ید', 'ند', 'م', 'ت', 'ش', 'ی', 'ا'];
   for (const suf of suffixes) {
     if (norm.length > suf.length + 1 && norm.endsWith(suf)) {
       candidates.push(norm.slice(0, -suf.length));

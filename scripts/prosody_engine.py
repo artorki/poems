@@ -26,7 +26,12 @@ SHORT_FUNCTION_WORDS = {
     "که", "چه", "به", "نه", "و", "ز", "چو", "تو", "دو", "من", "در", "بر", "از", "با", "تا", "یا"
 }
 LONG_MONOSYLLABLES = {"با", "تا", "یا", "ما", "را", "جا", "پا", "نا", "لا", "آ", "او", "کو", "مو", "رو", "سو", "بو", "جو", "خو"}
-WAW_MADULA_PREFIXES = ("خوا", "خوی", "خوش", "خور", "خود", "خوب")
+WAW_MADULA_PREFIXES = ("خوا", "خوی", "خوش", "خور", "خود")
+SHORT_OPEN_TRILITERALS = {
+    "خرد", "سخن", "چمن", "وطن", "دگر", "پدر", "پسر", "نظر", "قمر", "سفر", "جگر",
+    "بدن", "دهن", "کمر", "ثمر", "بشر", "خبر", "خطر", "گذر", "حذر", "اثر", "نفر",
+    "مگر", "اگر",
+}
 
 
 @dataclass(frozen=True)
@@ -109,22 +114,25 @@ def _scan_word(raw_word: str) -> str:
     if base in ("من", "در", "بر", "از", "هم", "گر", "ور", "کز", "وز", "آن", "این"):
         return "-"
 
-    # Normalize waw-e-madula (خواب -> خاب, خوش -> خش)
+    # Expand shadda first if present in raw_word so later rules don't get overwritten
     work = base
-    for pref in WAW_MADULA_PREFIXES:
-        if work.startswith(pref):
-            work = "خ" + work[2:]
-            break
-
-    # Expand shadda if present in raw_word
     if SHADDA in raw_word:
         expanded = []
-        for idx, ch in enumerate(raw_word):
+        for ch in raw_word:
             if ch == SHADDA and expanded:
                 expanded.append(expanded[-1])
             elif ch not in SHORT_VOWELS and ch != SUKUN and ch not in TANWIN:
                 expanded.append(ch)
         work = "".join(expanded)
+
+    # Normalize waw-e-madula (خواب -> خاب, خوش -> خش)
+    for pref in WAW_MADULA_PREFIXES:
+        if work.startswith(pref):
+            work = "خ" + work[2:]
+            break
+
+    if work in SHORT_OPEN_TRILITERALS:
+        return "U-"
 
     n = len(work)
     if n == 1:
@@ -138,12 +146,8 @@ def _scan_word(raw_word: str) -> str:
         ch = work[i]
         # Initial alif-madda 'آ' is always a long syllable (CV:)
         if ch == "آ":
-            # Check if followed by consonant cluster -> overlong
-            if i + 2 < n and work[i + 1] not in long_vowel_letters and work[i + 2] not in long_vowel_letters:
-                syllables.append("-U")
-                i += 2
-            elif i + 1 == n - 1 and work[i + 1] not in long_vowel_letters:
-                # e.g., آن، آب -> overlong '-U' (often '-' in medial position, '-U' at end)
+            if i + 1 == n - 1 and work[i + 1] not in long_vowel_letters:
+                # e.g., آن، آب، آه -> overlong '-U'
                 syllables.append("-U")
                 i += 2
             else:
@@ -160,14 +164,18 @@ def _scan_word(raw_word: str) -> str:
         if nxt in long_vowel_letters:
             # Check for overlong CV:C (consonant + long vowel + consonant not followed by vowel)
             if nxt2 and nxt2 not in long_vowel_letters:
-                # Special case: nasal nun 'ن' after long vowel (جان، بانگ) -> '-' if followed by consonant
                 if i + 2 == n - 1:
-                    # Word-final CV:C (e.g., یار، دوست، ماه) -> overlong '-U'
+                    # Word-final CV:C (e.g., یار، ماه) -> overlong '-U'
                     syllables.append("-U")
                     i += 3
                 elif nxt3 and nxt3 not in long_vowel_letters and nxt3 != "ه":
-                    syllables.append("-U")
-                    i += 3
+                    if i + 3 == n - 1:
+                        # Word-final CV:CC (e.g., دوست، راست، پوست) -> single overlong '-U'
+                        syllables.append("-U")
+                        i += 4
+                    else:
+                        syllables.append("-U")
+                        i += 3
                 else:
                     syllables.append("-")
                     i += 2

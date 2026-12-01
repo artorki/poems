@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -79,6 +79,9 @@ export function PoemReader({
   const [contribContext, setContribContext] = useState<ContributionModalContext | null>(null);
   const [suppRefreshToken, setSuppRefreshToken] = useState<number>(0);
 
+  const wordReqIdRef = useRef(0);
+  const analysisReqIdRef = useRef(0);
+
   useEffect(() => {
     if (bookSlug) {
       setResolvedBookSlug(bookSlug);
@@ -146,18 +149,19 @@ export function PoemReader({
       .catch(() => {});
   }, []);
 
-  const activeIndex = useMemo(() => {
+  const foundIndex = useMemo(() => {
     if (!poems.length) return -1;
-    const found = poems.findIndex((p) => p.id === poemId);
-    return found >= 0 ? found : 0;
+    return poems.findIndex((p) => p.id === poemId);
   }, [poems, poemId]);
 
+  const poemNotFound = poems.length > 0 && foundIndex === -1;
+  const activeIndex = foundIndex;
   const activePoem = activeIndex >= 0 ? poems[activeIndex] : null;
   const prevPoem = activeIndex > 0 ? poems[activeIndex - 1] : null;
   const nextPoem =
     activeIndex >= 0 && activeIndex < poems.length - 1 ? poems[activeIndex + 1] : null;
 
-  // Compute responsive single-line font scale so the longest hemistich never wraps on mobile
+  // Compute responsive single-line font variables so hemistichs fit cleanly on both desktop & mobile
   const singleLineFontStyle = useMemo<React.CSSProperties>(() => {
     if (!activePoem || activePoem.form === 'نثر' || activePoem.form === 'شعر نو') {
       return {};
@@ -167,14 +171,17 @@ export function PoemReader({
       if (m1.length > maxLen) maxLen = m1.length;
       if (m2.length > maxLen) maxLen = m2.length;
     }
-    // Scale viewport-relative vw gently based on max hemistich character count
     const vwFactor = Math.max(2.45, Math.min(3.55, 118 / maxLen));
+    const cqwCap = Math.max(1.65, Math.min(3.6, 102 / maxLen));
     return {
-      fontSize: `calc(min(1.15rem, ${vwFactor.toFixed(2)}vw) * var(--reader-font-scale, 1))`,
+      ['--poem-vw-factor' as string]: `${vwFactor.toFixed(2)}vw`,
+      ['--poem-cqw-cap' as string]: `${cqwCap.toFixed(2)}cqw`,
     };
-  }, [activePoem, settings.fontSize]);
+  }, [activePoem]);
 
   useEffect(() => {
+    wordReqIdRef.current += 1;
+    analysisReqIdRef.current += 1;
     setSelectedCoupletIdx(null);
     setMarginalia({ kind: 'closed' });
     setActiveWordKey(null);
@@ -217,11 +224,15 @@ export function PoemReader({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (contribContext || document.querySelector('[role="dialog"]')) {
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
           target.isContentEditable)
       ) {
         return;
@@ -245,7 +256,7 @@ export function PoemReader({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [nextPoem, prevPoem, goToPoem, onToggleZen, goRandom]);
+  }, [nextPoem, prevPoem, goToPoem, onToggleZen, goRandom, contribContext]);
 
   const handleWordClick = async (
     e: React.MouseEvent,
@@ -258,6 +269,8 @@ export function PoemReader({
     e.stopPropagation();
     const cleaned = word.replace(/[.,،؛:؟!«»"'()[\]{}\-—–…]/g, '').trim();
     if (!cleaned) return;
+    const reqId = ++wordReqIdRef.current;
+    analysisReqIdRef.current += 1;
     setActiveWordKey(wordKey);
     setMarginalia({
       kind: 'word',
@@ -267,6 +280,7 @@ export function PoemReader({
       entry: null,
     });
     const entry = await lookupWordMeaning(cleaned, `${m1} / ${m2}`, true);
+    if (wordReqIdRef.current !== reqId) return;
     setMarginalia({
       kind: 'word',
       word: cleaned,
@@ -283,6 +297,8 @@ export function PoemReader({
     useGas: boolean,
   ) => {
     if (!activePoem) return;
+    const reqId = ++analysisReqIdRef.current;
+    wordReqIdRef.current += 1;
     setActiveWordKey(null);
     setMarginalia({
       kind: 'couplet',
@@ -303,6 +319,7 @@ export function PoemReader({
       radif: activePoem.radif,
       useGas,
     });
+    if (analysisReqIdRef.current !== reqId) return;
     setMarginalia({
       kind: 'couplet',
       coupletIndex: idx,
@@ -358,6 +375,13 @@ export function PoemReader({
 
   const isFreeVerseOrProse = activePoem
     ? activePoem.form === 'نثر' || activePoem.form === 'شعر نو'
+    : false;
+
+  const matlaRhymes = activePoem
+    ? activePoem.form !== 'قطعه' &&
+      activePoem.form !== 'مثنوی' &&
+      activePoem.form !== 'شعر نو' &&
+      activePoem.form !== 'نثر'
     : false;
 
   const hasRhymeMetadata = Boolean(activePoem && (activePoem.radif || activePoem.qafieh));
@@ -460,6 +484,25 @@ export function PoemReader({
                 تلاش دوباره
               </button>
             </div>
+          ) : poemNotFound ? (
+            <div className="editorial-state">
+              <h2>شعر مورد نظر در این دفتر یافت نشد</h2>
+              <p>شناسهٔ «{poemId}» در {activeBook?.title ?? poet.name} موجود نیست.</p>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+                {poems[0] && activeBook && (
+                  <button
+                    type="button"
+                    className="editorial-btn editorial-btn-ruby"
+                    onClick={() => onNavigateToPoem(poet.slug, activeBook.slug, poems[0].id)}
+                  >
+                    گشودن نخستین شعر دفتر
+                  </button>
+                )}
+                <button type="button" className="editorial-btn" onClick={onNavigateHome}>
+                  بازگشت به پیشخوان
+                </button>
+              </div>
+            </div>
           ) : !activePoem ? (
             <div className="editorial-state">
               <h2>شعری در این دفتر یافت نشد</h2>
@@ -531,12 +574,93 @@ export function PoemReader({
 
               {isFreeVerseOrProse ? (
                 <div className="freeverse-sheet">
-                  {activePoem.couplets.map(([m1, m2], idx) => (
-                    <div key={idx}>
-                      {m1 && <p className="freeverse-line">{m1}</p>}
-                      {m2 && <p className="freeverse-line">{m2}</p>}
-                    </div>
-                  ))}
+                  {activePoem.couplets.map(([m1, m2], idx) => {
+                    const entryId = makeKashkoolId(poet.slug, activePoem.id, idx);
+                    const isSaved = savedIds.has(entryId);
+                    const isSelected = selectedCoupletIdx === idx;
+                    const isHighlighted = highlightCoupletIndex === idx;
+
+                    return (
+                      <div key={idx} id={`couplet-${idx}`} className="couplet-wrapper">
+                        <div
+                          className="freeverse-couplet"
+                          data-selected={isSelected}
+                          data-highlighted={isHighlighted}
+                          onClick={() =>
+                            setSelectedCoupletIdx((prev) => (prev === idx ? null : idx))
+                          }
+                        >
+                          {m1 && (
+                            <p className="freeverse-line">
+                              {renderTappableHemistich(m1, idx, 'm1', m1, m2, false)}
+                            </p>
+                          )}
+                          {m2 && (
+                            <p className="freeverse-line">
+                              {renderTappableHemistich(m2, idx, 'm2', m1, m2, false)}
+                            </p>
+                          )}
+                        </div>
+
+                        {isSelected && (
+                          <div className="couplet-inline-bar" role="toolbar" aria-label="ابزار سطر">
+                            <button
+                              type="button"
+                              className="editorial-btn"
+                              onClick={() => handleCopyCouplet(idx, m1, m2)}
+                            >
+                              {copiedIdx === idx ? <Check size={13} /> : <Copy size={13} />}
+                              <span>{copiedIdx === idx ? 'کپی شد' : 'کپی بند'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              className={`editorial-btn${isSaved ? ' editorial-btn-ruby' : ''}`}
+                              onClick={() => handleToggleKashkool(idx, m1, m2)}
+                            >
+                              <Bookmark size={13} />
+                              <span>{isSaved ? 'در کشکول' : 'کشکول'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              className="editorial-btn"
+                              onClick={() =>
+                                onOpenShareCard({
+                                  poetSlug: poet.slug,
+                                  poetName: poet.name,
+                                  bookSlug: activeBook?.slug ?? '',
+                                  poemId: activePoem.id,
+                                  poemTitle: activePoem.title,
+                                  coupletIndex: idx,
+                                  m1,
+                                  m2,
+                                })
+                              }
+                            >
+                              <ImageIcon size={13} />
+                              <span>کارت شعر</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              className="editorial-btn"
+                              onClick={() =>
+                                setContribContext({
+                                  kind: 'correction',
+                                  scope: 'couplet',
+                                  coupletIndex: idx,
+                                })
+                              }
+                            >
+                              <MessageSquarePlus size={13} />
+                              <span>اصلاحیه</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="couplets-sheet" style={singleLineFontStyle}>
@@ -566,7 +690,7 @@ export function PoemReader({
                           {m2 ? (
                             <>
                               <p className="hemistich">
-                                {renderTappableHemistich(m1, idx, 'm1', m1, m2, idx === 0)}
+                                {renderTappableHemistich(m1, idx, 'm1', m1, m2, idx === 0 && matlaRhymes)}
                               </p>
                               {settings.showCenterOrnament ? (
                                 <span className="couplet-ornament" aria-hidden="true">❖</span>
@@ -723,6 +847,8 @@ export function PoemReader({
           <MarginaliaPanel
             state={marginalia}
             onClose={() => {
+              wordReqIdRef.current += 1;
+              analysisReqIdRef.current += 1;
               setMarginalia({ kind: 'closed' });
               setActiveWordKey(null);
             }}

@@ -69,6 +69,12 @@ interface EnrichmentRegistryPayload {
 
 let registryPromise: Promise<EnrichmentRegistryPayload> | null = null;
 const publicCache = new Map<string, PoemPublicEnrichments>();
+let cachedEndpointSnapshot = '';
+
+export function isSafeHttpUrl(url: string | undefined | null): boolean {
+  if (!url) return false;
+  return /^https?:\/\/[^\s"'<>]+$/i.test(url.trim());
+}
 
 function loadStaticRegistry(): Promise<EnrichmentRegistryPayload> {
   if (!registryPromise) {
@@ -87,6 +93,12 @@ export async function getPoemEnrichments(
   poemId: string,
   forceRefresh = false,
 ): Promise<PoemPublicEnrichments> {
+  const endpoint = getGasEndpoint();
+  if (endpoint !== cachedEndpointSnapshot) {
+    publicCache.clear();
+    cachedEndpointSnapshot = endpoint;
+  }
+
   if (!forceRefresh && publicCache.has(poemId)) {
     return publicCache.get(poemId)!;
   }
@@ -98,13 +110,16 @@ export async function getPoemEnrichments(
     corrections: [...(reg.corrections?.[poemId] ?? [])],
   };
 
-  const endpoint = getGasEndpoint();
+  let shouldCache = true;
   if (endpoint) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 14000);
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ action: 'get_public_contributions', poemId }),
+        signal: controller.signal,
       });
       if (res.ok) {
         const json = (await res.json()) as {
@@ -115,14 +130,23 @@ export async function getPoemEnrichments(
           if (Array.isArray(json.data.songs)) merged.songs.push(...json.data.songs);
           if (Array.isArray(json.data.manuscripts)) merged.manuscripts.push(...json.data.manuscripts);
           if (Array.isArray(json.data.corrections)) merged.corrections.push(...json.data.corrections);
+        } else {
+          shouldCache = false;
         }
+      } else {
+        shouldCache = false;
       }
     } catch {
-      // Graceful offline fallback: return static curated registry only
+      // Graceful offline fallback: do not poison cache on transient failure
+      shouldCache = false;
+    } finally {
+      window.clearTimeout(timer);
     }
   }
 
-  publicCache.set(poemId, merged);
+  if (shouldCache) {
+    publicCache.set(poemId, merged);
+  }
   return merged;
 }
 
@@ -148,6 +172,8 @@ export async function submitCommunityContribution(params: {
     };
   }
 
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 20000);
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -159,6 +185,7 @@ export async function submitCommunityContribution(params: {
         poemMeta: params.poemMeta,
         data: params.data,
       }),
+      signal: controller.signal,
     });
 
     if (!res.ok) {
@@ -211,5 +238,7 @@ export async function submitCommunityContribution(params: {
       gasConfigured: true,
       reason: 'خطای شبکه در اتصال به سرور GAS. اتصال اینترنت و تنظیمات دسترسی Web App را بررسی کنید.',
     };
+  } finally {
+    window.clearTimeout(timer);
   }
 }

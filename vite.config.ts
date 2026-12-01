@@ -8,7 +8,6 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['fonts/*.woff2'],
       manifest: {
         name: 'گنجینهٔ شعر پارسی',
         short_name: 'شعر پارسی',
@@ -26,7 +25,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,woff2}'],
         runtimeCaching: [
           {
-            urlPattern: /\/data\/(manifest|themes|glossary_core)\.json$/i,
+            urlPattern: /\/data\/(manifest|themes|glossary_core|enrichment_registry)\.json$/i,
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'poetry-core-metadata',
