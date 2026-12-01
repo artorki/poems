@@ -308,8 +308,7 @@ export function KashkoolView({ onOpenPoem, onOpenShareCard }: KashkoolViewProps)
 
               <div className="search-hit-verses">
                 <span>{entry.m1}</span>
-                <span className="couplet-ornament" aria-hidden="true">❖</span>
-                <span>{entry.m2}</span>
+                {entry.m2 && <span>{entry.m2}</span>}
               </div>
 
               {editingId === entry.id ? (

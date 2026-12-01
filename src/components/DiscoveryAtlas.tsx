@@ -252,7 +252,7 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
                           <ArrowLeft size={13} />
                         </button>
                       </div>
-                      <div style={{ fontFamily: 'var(--font-poetry)', fontSize: '1.02rem', textAlign: 'center' }}>
+                      <div style={{ fontFamily: 'var(--font-poetry)', fontWeight: 'var(--reader-font-weight)', fontSize: 'var(--reader-font-size)', lineHeight: 'var(--reader-line-height)', textAlign: 'center' }}>
                         {sample.b}
                       </div>
                     </article>

@@ -178,7 +178,7 @@
   width: 100%;
   font-family: var(--reader-font);
   font-weight: var(--reader-font-weight);
-  font-size: min(calc(1.15rem * var(--reader-font-scale, 1)), var(--poem-cqw-cap, 3.6cqw));
+  font-size: var(--reader-font-size);
   line-height: var(--reader-line-height);
   letter-spacing: var(--reader-letter-spacing);
 }
@@ -191,7 +191,8 @@
   position: relative;
   width: 100%;
   display: grid;
-  grid-template-columns: 1fr 2.2rem 1fr;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
   align-items: center;
   justify-items: center;
   padding: 0.4rem 0.5rem;
@@ -237,7 +238,7 @@
   opacity: 1;
 }
 
-/* Single-line, centered hemistichs */
+/* Balanced, wrapped hemistichs */
 .hemistich {
   margin: 0;
   font-family: inherit;
@@ -245,7 +246,8 @@
   line-height: var(--reader-line-height);
   letter-spacing: var(--reader-letter-spacing);
   text-align: center;
-  white-space: nowrap;
+  white-space: normal;
+  text-wrap: balance;
   color: var(--ink-primary);
 }
 
@@ -253,16 +255,6 @@
   grid-column: 1 / -1;
   text-align: center;
   white-space: normal;
-}
-
-.couplet-ornament {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.65rem;
-  color: var(--accent-jade);
-  opacity: 0.45;
-  user-select: none;
 }
 
 .radif-highlight {
@@ -802,10 +794,9 @@
 
   .couplets-sheet {
     gap: 1rem;
-    font-size: calc(min(1.15rem, var(--poem-vw-factor, 3.5vw)) * var(--reader-font-scale, 1));
   }
 
-  /* Stack both hemistichs cleanly, centered, strictly single-line */
+  /* Stack both hemistichs cleanly, centered */
   .couplet-row {
     display: flex;
     flex-direction: column;
@@ -826,19 +817,10 @@
     margin-bottom: 0.05rem;
   }
 
-  .couplet-ornament {
-    font-size: 0.5rem;
-    line-height: 1;
-    opacity: 0.4;
-  }
-
-  .couplet-ornament-empty {
-    display: none;
-  }
-
   .hemistich {
     text-align: center;
-    white-space: nowrap;
+    white-space: normal;
+    text-wrap: balance;
   }
 
   .reader-footer-nav {

@@ -161,24 +161,6 @@ export function PoemReader({
   const nextPoem =
     activeIndex >= 0 && activeIndex < poems.length - 1 ? poems[activeIndex + 1] : null;
 
-  // Compute responsive single-line font variables so hemistichs fit cleanly on both desktop & mobile
-  const singleLineFontStyle = useMemo<React.CSSProperties>(() => {
-    if (!activePoem || activePoem.form === 'نثر' || activePoem.form === 'شعر نو') {
-      return {};
-    }
-    let maxLen = 28;
-    for (const [m1, m2] of activePoem.couplets) {
-      if (m1.length > maxLen) maxLen = m1.length;
-      if (m2.length > maxLen) maxLen = m2.length;
-    }
-    const vwFactor = Math.max(2.45, Math.min(3.55, 118 / maxLen));
-    const cqwCap = Math.max(1.65, Math.min(3.6, 102 / maxLen));
-    return {
-      ['--poem-vw-factor' as string]: `${vwFactor.toFixed(2)}vw`,
-      ['--poem-cqw-cap' as string]: `${cqwCap.toFixed(2)}cqw`,
-    };
-  }, [activePoem]);
-
   useEffect(() => {
     wordReqIdRef.current += 1;
     analysisReqIdRef.current += 1;
@@ -663,7 +645,7 @@ export function PoemReader({
                   })}
                 </div>
               ) : (
-                <div className="couplets-sheet" style={singleLineFontStyle}>
+                <div className="couplets-sheet">
                   {activePoem.couplets.map(([m1, m2], idx) => {
                     const entryId = makeKashkoolId(poet.slug, activePoem.id, idx);
                     const isSaved = savedIds.has(entryId);
@@ -692,11 +674,6 @@ export function PoemReader({
                               <p className="hemistich">
                                 {renderTappableHemistich(m1, idx, 'm1', m1, m2, idx === 0 && matlaRhymes)}
                               </p>
-                              {settings.showCenterOrnament ? (
-                                <span className="couplet-ornament" aria-hidden="true">❖</span>
-                              ) : (
-                                <span className="couplet-ornament couplet-ornament-empty" aria-hidden="true" />
-                              )}
                               <p className="hemistich">
                                 {renderTappableHemistich(m2, idx, 'm2', m1, m2, true)}
                               </p>

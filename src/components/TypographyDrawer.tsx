@@ -17,9 +17,8 @@ interface TypographyDrawerProps {
 }
 
 const FONT_PRESETS: Array<{ id: FontPreset; label: string }> = [
-  { id: 'modern', label: 'مدرن' },
-  { id: 'classical', label: 'کتابی کلاسیک' },
-  { id: 'calligraphic', label: 'نستعلیقِ خوانا' },
+  { id: 'regular', label: 'عادی' },
+  { id: 'bold', label: 'ضخیم' },
 ];
 
 export function TypographyDrawer({
@@ -134,7 +133,7 @@ export function TypographyDrawer({
               <span>سبک قلم</span>
               <span className="control-value">فونت محلی آفلاین</span>
             </div>
-            <div className="segmented-grid segmented-grid-3">
+            <div className="segmented-grid">
               {FONT_PRESETS.map((preset) => (
                 <button
                   key={preset.id}
@@ -161,9 +160,9 @@ export function TypographyDrawer({
               id="reader-font-size"
               type="range"
               className="editorial-range"
-              min={0.85}
-              max={1.65}
-              step={0.05}
+              min={1.25}
+              max={2.1875}
+              step={0.0625}
               value={settings.fontSize}
               onChange={(e) => onUpdate({ fontSize: Number(e.target.value) })}
             />
@@ -189,7 +188,7 @@ export function TypographyDrawer({
             />
           </div>
 
-          {/* Marginal Numbers & Center Ornament */}
+          {/* Marginal Numbers */}
           <div className="control-group">
             <div className="control-label-row">
               <span>نشانه‌های تصحیح انتقادی</span>
@@ -200,14 +199,6 @@ export function TypographyDrawer({
                 type="checkbox"
                 checked={settings.showCoupletNumbers}
                 onChange={(e) => onUpdate({ showCoupletNumbers: e.target.checked })}
-              />
-            </label>
-            <label className="toggle-row">
-              <span>نشانهٔ میانی مصرع‌ها</span>
-              <input
-                type="checkbox"
-                checked={settings.showCenterOrnament}
-                onChange={(e) => onUpdate({ showCenterOrnament: e.target.checked })}
               />
             </label>
           </div>

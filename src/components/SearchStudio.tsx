@@ -407,8 +407,7 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
 
               <div className="search-hit-verses">
                 <span>{renderHighlighted(hit.m1, query)}</span>
-                <span className="couplet-ornament" aria-hidden="true">❖</span>
-                <span>{renderHighlighted(hit.m2, query)}</span>
+                {hit.m2 && <span>{renderHighlighted(hit.m2, query)}</span>}
               </div>
             </article>
           ))}

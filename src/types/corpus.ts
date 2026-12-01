@@ -203,14 +203,13 @@ export interface ShareCardSubject {
 }
 
 export type ThemeMode = 'paper' | 'night';
-export type FontPreset = 'modern' | 'classical' | 'calligraphic';
+export type FontPreset = 'regular' | 'bold';
 
 export interface ReaderSettings {
   theme: ThemeMode;
   fontPreset: FontPreset;
-  fontSize: number;      // rem (1.0 - 1.65)
+  fontSize: number;      // rem (1.25 - 2.1875 => 20px - 35px)
   lineHeight: number;    // unitless (1.7 - 2.6)
   showCoupletNumbers: boolean;
-  showCenterOrnament: boolean;
   zenMode: boolean;
 }

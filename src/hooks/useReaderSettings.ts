@@ -3,15 +3,16 @@ import type { FontPreset, ReaderSettings } from '../types/corpus';
 
 const STORAGE_KEY = 'persian-poetry-reader-settings-v1';
 
-const DEFAULT_FONT_SIZE = 1.15;
+const DEFAULT_FONT_SIZE = 1.5625; // 25px
+const MIN_FONT_SIZE = 1.25; // 20px
+const MAX_FONT_SIZE = 2.1875; // 35px
 
 const DEFAULT_SETTINGS: ReaderSettings = {
   theme: 'paper',
-  fontPreset: 'classical',
+  fontPreset: 'regular',
   fontSize: DEFAULT_FONT_SIZE,
   lineHeight: 2.15,
   showCoupletNumbers: true,
-  showCenterOrnament: true,
   zenMode: false,
 };
 
@@ -19,20 +20,15 @@ const PRESET_MAP: Record<
   FontPreset,
   { font: string; weight: string; letterSpacing: string }
 > = {
-  modern: {
-    font: 'var(--font-ui)',
-    weight: '300',
-    letterSpacing: '0',
-  },
-  classical: {
+  regular: {
     font: 'var(--font-poetry)',
     weight: '400',
-    letterSpacing: '0.008em',
+    letterSpacing: '0',
   },
-  calligraphic: {
-    font: 'var(--font-display)',
+  bold: {
+    font: 'var(--font-poetry)',
     weight: '700',
-    letterSpacing: '0.015em',
+    letterSpacing: '0',
   },
 };
 
@@ -40,20 +36,32 @@ function loadSavedSettings(): ReaderSettings {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<ReaderSettings>;
+    const parsed = JSON.parse(raw) as Omit<Partial<ReaderSettings>, 'fontPreset'> & {
+      fontPreset?: string;
+    };
     const fontSize =
-      typeof parsed.fontSize === 'number' && parsed.fontSize >= 0.85 && parsed.fontSize <= 1.65
+      typeof parsed.fontSize === 'number' &&
+      parsed.fontSize >= MIN_FONT_SIZE &&
+      parsed.fontSize <= MAX_FONT_SIZE
         ? parsed.fontSize
         : DEFAULT_SETTINGS.fontSize;
     const lineHeight =
       typeof parsed.lineHeight === 'number' && parsed.lineHeight >= 1.7 && parsed.lineHeight <= 2.6
         ? parsed.lineHeight
         : DEFAULT_SETTINGS.lineHeight;
+    const fontPreset: FontPreset =
+      parsed.fontPreset === 'bold' || parsed.fontPreset === 'calligraphic'
+        ? 'bold'
+        : 'regular';
     return {
-      ...DEFAULT_SETTINGS,
-      ...parsed,
+      theme: parsed.theme === 'night' ? 'night' : 'paper',
+      fontPreset,
       fontSize,
       lineHeight,
+      showCoupletNumbers:
+        typeof parsed.showCoupletNumbers === 'boolean'
+          ? parsed.showCoupletNumbers
+          : DEFAULT_SETTINGS.showCoupletNumbers,
       zenMode: false,
     };
   } catch {
@@ -66,7 +74,7 @@ export function useReaderSettings() {
 
   useEffect(() => {
     const root = document.documentElement;
-    const preset = PRESET_MAP[settings.fontPreset] ?? PRESET_MAP.classical;
+    const preset = PRESET_MAP[settings.fontPreset] ?? PRESET_MAP.regular;
     const scale = Number((settings.fontSize / DEFAULT_FONT_SIZE).toFixed(3));
 
     root.setAttribute('data-theme', settings.theme);

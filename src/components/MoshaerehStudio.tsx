@@ -335,7 +335,7 @@ export function MoshaerehStudio({ manifest, onOpenPoem }: MoshaerehStudioProps) 
                       </button>
                     )}
                   </div>
-                  <div style={{ fontFamily: 'var(--font-poetry)', fontSize: '1.08rem', lineHeight: 1.9 }}>
+                  <div style={{ fontFamily: 'var(--font-poetry)', fontWeight: 'var(--reader-font-weight)', fontSize: 'var(--reader-font-size)', lineHeight: 'var(--reader-line-height)' }}>
                     <div>{turn.m1}</div>
                     {turn.m2 && <div style={{ color: 'var(--ink-secondary)' }}>{turn.m2}</div>}
                   </div>
@@ -449,7 +449,6 @@ export function MoshaerehStudio({ manifest, onOpenPoem }: MoshaerehStudioProps) 
                   </div>
                   <div className="search-hit-verses">
                     <span>{entry.m1}</span>
-                    <span className="couplet-ornament" aria-hidden="true">❖</span>
                     <span>{entry.m2}</span>
                   </div>
                 </article>

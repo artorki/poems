@@ -51,14 +51,14 @@
   /* Reader Customizable Defaults */
   --reader-font: var(--font-poetry);
   --reader-font-weight: 400;
-  --reader-font-size: 1.15rem;
+  --reader-font-size: 1.5625rem;
   --reader-font-scale: 1;
   --reader-line-height: 2.15;
-  --reader-letter-spacing: 0.008em;
+  --reader-letter-spacing: 0;
 
   /* Editorial Layout Geometry */
   --max-width-editorial: 74rem;
-  --max-width-reader: 54rem;
+  --max-width-reader: 70rem;
   --topbar-height: 3.4rem;
   --transition-tactile: 180ms cubic-bezier(0.22, 1, 0.36, 1);
   --transition-zen: 360ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -92,23 +92,17 @@
   --grain-opacity: 0.024;
 }
 
-/* Distinct Self-Hosted Local Font Presets */
-[data-font-preset='modern'] {
-  --reader-font: var(--font-ui);
-  --reader-font-weight: 300;
+/* Self-Hosted Local Font Presets */
+[data-font-preset='regular'] {
+  --reader-font: var(--font-poetry);
+  --reader-font-weight: 400;
   --reader-letter-spacing: 0;
 }
 
-[data-font-preset='classical'] {
+[data-font-preset='bold'] {
   --reader-font: var(--font-poetry);
-  --reader-font-weight: 400;
-  --reader-letter-spacing: 0.008em;
-}
-
-[data-font-preset='calligraphic'] {
-  --reader-font: var(--font-display);
   --reader-font-weight: 700;
-  --reader-letter-spacing: 0.015em;
+  --reader-letter-spacing: 0;
 }
 
 /* Base Reset & Editorial Ground */
@@ -133,7 +127,7 @@ body {
   font-family: var(--font-ui);
   font-weight: var(--weight-regular);
   line-height: 1.75;
-  font-feature-settings: "ss01" 1, "locl" 1;
+  font-feature-settings: "ss01" 0, "locl" 1;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;

@@ -241,11 +241,12 @@
 .daily-hemistich {
   margin: 0;
   font-family: var(--font-poetry);
-  font-weight: var(--weight-regular);
-  font-size: clamp(0.84rem, 3.1vw, 1.15rem);
-  line-height: 2;
+  font-weight: var(--reader-font-weight);
+  font-size: var(--reader-font-size);
+  line-height: var(--reader-line-height);
   color: var(--ink-primary);
-  white-space: nowrap;
+  white-space: normal;
+  text-wrap: balance;
   max-width: 100%;
 }
 

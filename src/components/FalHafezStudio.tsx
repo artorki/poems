@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, RotateCcw, Sparkles } from 'lucide-react';
 import { loadBookPoems } from '../services/corpusService';
 import {
@@ -97,21 +97,6 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
       active = false;
     };
   }, [hafezPoet, ghazaliatBook]);
-
-  const singleLineStyle = useMemo<React.CSSProperties>(() => {
-    if (!revealed) return {};
-    let maxLen = 28;
-    for (const [m1, m2] of revealed.poem.couplets) {
-      if (m1.length > maxLen) maxLen = m1.length;
-      if (m2.length > maxLen) maxLen = m2.length;
-    }
-    const vwFactor = Math.max(2.35, Math.min(3.55, 118 / maxLen));
-    const cqwCap = Math.max(1.65, Math.min(3.6, 102 / maxLen));
-    return {
-      ['--poem-vw-factor' as string]: `${vwFactor.toFixed(2)}vw`,
-      ['--poem-cqw-cap' as string]: `${cqwCap.toFixed(2)}cqw`,
-    };
-  }, [revealed]);
 
   const revealRandomFal = useCallback(() => {
     if (!ghazals.length) return;
@@ -296,7 +281,7 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
             </div>
           </header>
 
-          <div className="couplets-sheet" style={singleLineStyle}>
+          <div className="couplets-sheet">
             {revealed.poem.couplets.map(([m1, m2], idx) => (
               <div
                 key={idx}
@@ -308,7 +293,6 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
                 {m2 ? (
                   <>
                     <p className="hemistich">{m1}</p>
-                    <span className="couplet-ornament" aria-hidden="true">❖</span>
                     <p className="hemistich">{m2}</p>
                   </>
                 ) : (
