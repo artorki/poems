@@ -1,12 +1,22 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Search, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  Bookmark,
+  BookOpen,
+  Compass,
+  HelpCircle,
+  MessageSquare,
+  Search,
+  Sparkles,
+} from 'lucide-react';
+import type { AppSection } from '../hooks/useHashRouter';
 import { loadDailyFeaturedCouplet } from '../services/corpusService';
 import type { BookMeta, CorpusManifest, PoemRecord, PoetMeta } from '../types/corpus';
-import { getDailySeed, includesPersianLoose, toPersianDigits } from '../utils/persian';
+import { getDailySeed, toPersianDigits } from '../utils/persian';
 
 interface EditorialHomeProps {
   manifest: CorpusManifest;
-  onOpenPoetBooks: (poetSlug: string) => void;
+  onNavigateSection: (section: AppSection) => void;
   onOpenPoem: (poetSlug: string, bookSlug: string, poemId: string) => void;
   onOpenCommandPalette: () => void;
 }
@@ -19,34 +29,13 @@ interface DailyFeature {
   coupletIndex: number;
 }
 
-const ERA_GROUPS = [
-  { id: 'all', label: 'همهٔ دوره‌ها' },
-  { id: 'early', label: 'قرن ۴ تا ۶' },
-  { id: 'iraqi', label: 'قرن ۷ تا ۹ (عراقی)' },
-  { id: 'indian', label: 'قرن ۱۰ تا ۱۳ (هندی و بازگشت)' },
-  { id: 'modern', label: 'قرن ۱۴ (معاصر)' },
-] as const;
-
-type EraGroupId = (typeof ERA_GROUPS)[number]['id'];
-
-function matchesEraGroup(era: string, group: EraGroupId): boolean {
-  if (group === 'all') return true;
-  if (group === 'early') return /قرن [۴۵۶]/.test(era);
-  if (group === 'iraqi') return /قرن [۷۸۹]/.test(era);
-  if (group === 'indian') return /قرن (۱۰|۱۱|۱۲|۱۳)/.test(era);
-  if (group === 'modern') return era.includes('۱۴') || era.includes('معاصر');
-  return true;
-}
-
 export function EditorialHome({
   manifest,
-  onOpenPoetBooks,
+  onNavigateSection,
   onOpenPoem,
   onOpenCommandPalette,
 }: EditorialHomeProps) {
   const [daily, setDaily] = useState<DailyFeature | null>(null);
-  const [eraGroup, setEraGroup] = useState<EraGroupId>('all');
-  const [ledgerQuery, setLedgerQuery] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -61,179 +50,147 @@ export function EditorialHome({
     };
   }, [manifest]);
 
-  const filteredPoets = useMemo(() => {
-    return manifest.poets.filter((poet) => {
-      if (!matchesEraGroup(poet.era, eraGroup)) return false;
-      if (!ledgerQuery.trim()) return true;
-      return (
-        includesPersianLoose(poet.name, ledgerQuery) ||
-        includesPersianLoose(poet.era, ledgerQuery) ||
-        includesPersianLoose(poet.bio_short, ledgerQuery)
-      );
-    });
-  }, [manifest.poets, eraGroup, ledgerQuery]);
+  const sections: Array<{
+    id: AppSection;
+    title: string;
+    desc: string;
+    meta?: string;
+    accent?: 'ruby' | 'jade';
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: 'poets',
+      title: 'دفتر سخنوران',
+      desc: 'مرور آثار شاعران کهن و معاصر، فهرست کتاب‌ها و اشعار هر دیوان',
+      meta: `${toPersianDigits(manifest.stats.poet_count)} سخنور`,
+      accent: 'jade',
+      icon: <BookOpen size={17} />,
+    },
+    {
+      id: 'search',
+      title: 'جستجوی پیشرفته',
+      desc: 'جستجوی چندوجهی در ابیات، وزن عروضی، قافیه و ردیف و موضوع',
+      meta: `${toPersianDigits(manifest.stats.poem_count)} شعر`,
+      icon: <Search size={17} />,
+    },
+    {
+      id: 'moshaereh',
+      title: 'تالار مشاعره',
+      desc: 'جدول ۳۲ حرفی آغازین و پایانی ابیات به همراه تمرین زندهٔ مشاعره',
+      icon: <MessageSquare size={17} />,
+    },
+    {
+      id: 'fal',
+      title: 'تفأل به دیوان حافظ',
+      desc: 'لحظهٔ نیت، مهر تفأل، نمایش شاهد غزل و شرح و تعبیر فال',
+      accent: 'ruby',
+      icon: <Sparkles size={17} />,
+    },
+    {
+      id: 'discover',
+      title: 'بیت اتفاقی و اطلس موضوعی',
+      desc: 'کشف تصادفی شعر و گشت‌وگذار در هشت قلمرو موضوعی ادب فارسی',
+      icon: <Compass size={17} />,
+    },
+    {
+      id: 'kashkool',
+      title: 'کشکول شخصی',
+      desc: 'ابیات برگزیده، یادداشت‌ها، برچسب‌ها و پشتیبان‌گیری آفلاین',
+      icon: <Bookmark size={17} />,
+    },
+    {
+      id: 'guide',
+      title: 'معرفی امکانات سایت',
+      desc: 'راهنمای مطالعه برای علاقه‌مندان و ابزارهای تخصصی پژوهشگران ادب',
+      icon: <HelpCircle size={17} />,
+    },
+  ];
 
   return (
-    <main className="editorial-home">
-      {/* Asymmetric Editorial Masthead */}
-      <section className="masthead" aria-label="پیشخوان ادبی">
-        <div className="masthead-lead">
-          <div>
-            <div className="masthead-kicker">چاپ انتقادی دیجیتال · آفلاین و بی‌نیاز از سرور</div>
-            <h1 className="masthead-title">گنجینهٔ شعر پارسی</h1>
-            <p className="masthead-subtitle">
-              قرائت‌خانهٔ ویراستهٔ آثار شاعران کهن و معاصر ایران؛ با چیدمان استاندارد ابیات،
-              تقطیع عروضی و جستجوی آنی در تمامی دواوین.
+    <main className="editorial-home home-clean">
+      {/* 1. Calm Site Title & Concise One-Line Description */}
+      <header className="home-hero">
+        <h1 className="home-hero-title">گنجینهٔ شعر پارسی</h1>
+        <p className="home-hero-subtitle">
+          تالار مطالعهٔ آفلاین و ابزار پژوهش در {toPersianDigits(manifest.stats.poet_count)} دیوان،{' '}
+          {toPersianDigits(manifest.stats.poem_count)} شعر و{' '}
+          {toPersianDigits(manifest.stats.couplet_count)} بیت از ادب فارسی.
+        </p>
+      </header>
+
+      {/* 2. Featured Daily Couplet */}
+      <section className="home-daily-card" aria-label="بیت برگزیدهٔ روز">
+        <div className="daily-header">
+          <span className="ruby-seal-badge">
+            <Sparkles size={13} aria-hidden="true" />
+            بیت برگزیدهٔ روز
+          </span>
+          <button
+            type="button"
+            className="editorial-btn"
+            onClick={onOpenCommandPalette}
+          >
+            <Search size={14} />
+            <span>جستجوی سریع</span>
+            <span className="kbd-chip hide-mobile">/</span>
+          </button>
+        </div>
+
+        {daily ? (
+          <>
+            <div className="daily-verse-block">
+              <p className="daily-hemistich">{daily.couplet[0]}</p>
+              {daily.couplet[1] && (
+                <p className="daily-hemistich">{daily.couplet[1]}</p>
+              )}
+            </div>
+            <div className="daily-footer">
+              <div className="daily-attribution">
+                <strong>{daily.poet.name}</strong> · {daily.book.title} ({daily.poem.title})
+              </div>
+              <button
+                type="button"
+                className="editorial-btn editorial-btn-ruby"
+                onClick={() => onOpenPoem(daily.poet.slug, daily.book.slug, daily.poem.id)}
+              >
+                <span>مطالعهٔ کامل شعر</span>
+                <ArrowLeft size={14} />
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="daily-verse-block">
+            <p className="daily-hemistich" style={{ color: 'var(--ink-muted)' }}>
+              در حال گشودن دیوان برگزیدهٔ روز...
             </p>
           </div>
-
-          <div className="masthead-stats" aria-label="آمار گنجینه">
-            <div className="stat-item">
-              <span className="stat-value">{toPersianDigits(manifest.stats.poet_count)}</span>
-              <span className="stat-label">سخنور</span>
-            </div>
-            <div className="stat-item">
-              <span className="stat-value">{toPersianDigits(manifest.stats.poem_count)}</span>
-              <span className="stat-label">شعر و قطعه</span>
-            </div>
-            <div className="stat-item">
-              <span className="stat-value">{toPersianDigits(manifest.stats.couplet_count)}</span>
-              <span className="stat-label">بیت نمایه‌شده</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Featured Daily Couplet — centered & single-line */}
-        <article className="daily-couplet-panel" aria-label="بیت برگزیدهٔ روز">
-          <div className="daily-header">
-            <span className="ruby-seal-badge">
-              <Sparkles size={13} aria-hidden="true" />
-              بیت برگزیدهٔ روز
-            </span>
-            <button
-              type="button"
-              className="editorial-btn"
-              onClick={onOpenCommandPalette}
-            >
-              <Search size={14} />
-              <span>جستجوی سریع</span>
-              <span className="kbd-chip hide-mobile">/</span>
-            </button>
-          </div>
-
-          {daily ? (
-            <>
-              <div className="daily-verse-block">
-                <p className="daily-hemistich">{daily.couplet[0]}</p>
-                {daily.couplet[1] && (
-                  <p className="daily-hemistich">{daily.couplet[1]}</p>
-                )}
-              </div>
-              <div className="daily-footer">
-                <div className="daily-attribution">
-                  <strong>{daily.poet.name}</strong> · {daily.book.title} ({daily.poem.title})
-                </div>
-                <button
-                  type="button"
-                  className="editorial-btn editorial-btn-ruby"
-                  onClick={() => onOpenPoem(daily.poet.slug, daily.book.slug, daily.poem.id)}
-                >
-                  <span>قرائت کامل شعر</span>
-                  <ArrowLeft size={14} />
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="daily-verse-block">
-              <p className="daily-hemistich" style={{ color: 'var(--ink-muted)' }}>
-                در حال گشودن دیوان برگزیدهٔ روز...
-              </p>
-            </div>
-          )}
-        </article>
+        )}
       </section>
 
-      {/* Architectural Typographic Poet Ledger */}
-      <section aria-label="فهرست سخنوران">
-        <div className="ledger-section-header">
-          <h2 className="ledger-heading">
-            دفتر سخنوران ({toPersianDigits(filteredPoets.length)})
-          </h2>
-          <div className="ledger-controls">
-            <input
-              type="search"
-              className="ledger-filter-input"
-              value={ledgerQuery}
-              onChange={(e) => setLedgerQuery(e.target.value)}
-              placeholder="فیلتر نام شاعر یا دوره..."
-              aria-label="فیلتر فهرست شاعران"
-            />
-          </div>
-        </div>
-
-        <div className="era-strip" role="tablist" aria-label="فیلتر دورهٔ ادبی">
-          {ERA_GROUPS.map((g) => (
+      {/* 3. Cohesive Directory of All Site Sections */}
+      <section aria-label="بخش‌های گنجینه">
+        <div className="home-directory-grid">
+          {sections.map((item) => (
             <button
-              key={g.id}
+              key={item.id}
               type="button"
-              role="tab"
-              aria-selected={eraGroup === g.id}
-              className="era-pill"
-              data-active={eraGroup === g.id}
-              onClick={() => setEraGroup(g.id)}
+              className="home-dir-item"
+              data-accent={item.accent}
+              onClick={() => onNavigateSection(item.id)}
             >
-              {g.label}
+              <div className="home-dir-top">
+                <span className="home-dir-icon" aria-hidden="true">
+                  {item.icon}
+                </span>
+                <span className="home-dir-title">{item.title}</span>
+                {item.meta && <span className="home-dir-meta">{item.meta}</span>}
+              </div>
+              <p className="home-dir-desc">{item.desc}</p>
+              <span className="home-dir-arrow" aria-hidden="true">
+                <ArrowLeft size={14} />
+              </span>
             </button>
           ))}
-        </div>
-
-        <div className="poet-ledger" role="list">
-          <div className="ledger-row ledger-row-head" aria-hidden="true">
-            <span>ردیف</span>
-            <span>نام سخنور</span>
-            <span>دورهٔ ادبی</span>
-            <span>معرفی کوتاه</span>
-            <span style={{ textAlign: 'end' }}>شمارگان اثر</span>
-            <span />
-          </div>
-
-          {filteredPoets.length === 0 ? (
-            <div className="editorial-state">
-              <h2>سخنوری با این مشخصات یافت نشد</h2>
-              <p>فیلتر جستجو یا دورهٔ ادبی را تغییر دهید تا فهرست کامل سخنوران نمایش داده شود.</p>
-              <button
-                type="button"
-                className="editorial-btn"
-                onClick={() => {
-                  setLedgerQuery('');
-                  setEraGroup('all');
-                }}
-              >
-                نمایش همهٔ سخنوران
-              </button>
-            </div>
-          ) : (
-            filteredPoets.map((poet, index) => (
-              <button
-                key={poet.slug}
-                type="button"
-                role="listitem"
-                className="ledger-row ledger-row-item"
-                onClick={() => onOpenPoetBooks(poet.slug)}
-              >
-                <span className="ledger-index">{toPersianDigits(index + 1)}</span>
-                <span className="ledger-name">{poet.name}</span>
-                <span className="ledger-era">{poet.era}</span>
-                <span className="ledger-bio">{poet.bio_short}</span>
-                <span className="ledger-counts">
-                  {toPersianDigits(poet.books.length)} دفتر · {toPersianDigits(poet.poem_count)} شعر
-                </span>
-                <span className="ledger-arrow" aria-hidden="true">
-                  <ArrowLeft size={15} />
-                </span>
-              </button>
-            ))
-          )}
         </div>
       </section>
     </main>

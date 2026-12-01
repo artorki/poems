@@ -210,7 +210,7 @@ export function KashkoolView({ onOpenPoem, onOpenShareCard }: KashkoolViewProps)
         <div className="editorial-state">
           <h2>کشکول شما هنوز خالی است</h2>
           <p>
-            هنگام قرائت هر شعر، روی هر بیت کلیک کنید و گزینهٔ «افزودن به کشکول» را بزنید تا
+            هنگام مطالعهٔ هر شعر، روی هر بیت کلیک کنید و گزینهٔ «افزودن به کشکول» را بزنید تا
             بیت همراه با یادداشت در دفتر شخصی شما ثبت شود.
           </p>
         </div>

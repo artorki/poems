@@ -102,7 +102,7 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
       if (m2.length > maxLen) maxLen = m2.length;
     }
     const vwFactor = Math.max(2.35, Math.min(3.55, 118 / maxLen));
-    return { fontSize: `min(1.12rem, ${vwFactor.toFixed(2)}vw)` };
+    return { fontSize: `calc(min(1.15rem, ${vwFactor.toFixed(2)}vw) * var(--reader-font-scale, 1))` };
   }, [revealed]);
 
   const revealRandomFal = useCallback(() => {
@@ -378,7 +378,7 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
                   )
                 }
               >
-                <span>قرائت کامل و کارت شعر</span>
+                <span>مطالعهٔ کامل و کارت شعر</span>
                 <ArrowLeft size={14} />
               </button>
             )}

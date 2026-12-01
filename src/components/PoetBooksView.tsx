@@ -5,15 +5,25 @@ import { toPersianDigits } from '../utils/persian';
 interface PoetBooksViewProps {
   poet: PoetMeta;
   onNavigateHome: () => void;
+  onNavigatePoets: () => void;
   onSelectBook: (poetSlug: string, bookSlug: string) => void;
 }
 
-export function PoetBooksView({ poet, onNavigateHome, onSelectBook }: PoetBooksViewProps) {
+export function PoetBooksView({
+  poet,
+  onNavigateHome,
+  onNavigatePoets,
+  onSelectBook,
+}: PoetBooksViewProps) {
   return (
     <main className="studio-page">
       <nav className="breadcrumb-trail" aria-label="مسیر" style={{ marginBottom: '1.25rem' }}>
         <button type="button" className="breadcrumb-link" onClick={onNavigateHome}>
-          پیشخوان ادبی
+          پیشخوان
+        </button>
+        <ChevronLeft size={14} aria-hidden="true" />
+        <button type="button" className="breadcrumb-link" onClick={onNavigatePoets}>
+          دفتر سخنوران
         </button>
         <ChevronLeft size={14} aria-hidden="true" />
         <span className="breadcrumb-current">{poet.name}</span>

@@ -9,6 +9,7 @@ import {
   Copy,
   Image as ImageIcon,
   Maximize2,
+  MessageSquarePlus,
   Minimize2,
 } from 'lucide-react';
 import { buildPoemDeepLink } from '../hooks/useHashRouter';
@@ -22,6 +23,7 @@ import {
 import { analyzeCouplet, lookupWordMeaning } from '../services/linguisticService';
 import type {
   BookMeta,
+  CorpusManifest,
   PoemRecord,
   PoetMeta,
   ReaderSettings,
@@ -29,8 +31,11 @@ import type {
 } from '../types/corpus';
 import { tokenizeHemistichWithRhyme, toPersianDigits } from '../utils/persian';
 import { MarginaliaPanel, type MarginaliaState } from './MarginaliaPanel';
+import { ContributionModal, type ContributionModalContext } from './ContributionModal';
+import { PoemSupplementarySection } from './PoemSupplementarySection';
 
 interface PoemReaderProps {
+  manifest: CorpusManifest;
   poet: PoetMeta;
   bookSlug?: string;
   poemId: string;
@@ -45,6 +50,7 @@ interface PoemReaderProps {
 }
 
 export function PoemReader({
+  manifest,
   poet,
   bookSlug,
   poemId,
@@ -70,6 +76,8 @@ export function PoemReader({
   const [selectedCoupletIdx, setSelectedCoupletIdx] = useState<number | null>(null);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+  const [contribContext, setContribContext] = useState<ContributionModalContext | null>(null);
+  const [suppRefreshToken, setSuppRefreshToken] = useState<number>(0);
 
   useEffect(() => {
     if (bookSlug) {
@@ -160,9 +168,9 @@ export function PoemReader({
       if (m2.length > maxLen) maxLen = m2.length;
     }
     // Scale viewport-relative vw gently based on max hemistich character count
-    const vwFactor = Math.max(2.35, Math.min(3.55, 118 / maxLen));
+    const vwFactor = Math.max(2.45, Math.min(3.55, 118 / maxLen));
     return {
-      fontSize: `min(${settings.fontSize}rem, ${vwFactor.toFixed(2)}vw)`,
+      fontSize: `calc(min(1.15rem, ${vwFactor.toFixed(2)}vw) * var(--reader-font-scale, 1))`,
     };
   }, [activePoem, settings.fontSize]);
 
@@ -398,7 +406,7 @@ export function PoemReader({
       {/* Ultra-Clean Breadcrumb Bar (only essential path + Zen toggle) */}
       <div className="reader-breadcrumb-bar">
         <div className="reader-breadcrumb-inner">
-          <nav className="breadcrumb-trail" aria-label="مسیر قرائت">
+          <nav className="breadcrumb-trail" aria-label="مسیر مطالعه">
             <button type="button" className="breadcrumb-link" onClick={onNavigateHome}>
               پیشخوان
             </button>
@@ -560,9 +568,11 @@ export function PoemReader({
                               <p className="hemistich">
                                 {renderTappableHemistich(m1, idx, 'm1', m1, m2, idx === 0)}
                               </p>
-                              <span className="couplet-ornament" aria-hidden="true">
-                                {settings.showCenterOrnament ? '❖' : ''}
-                              </span>
+                              {settings.showCenterOrnament ? (
+                                <span className="couplet-ornament" aria-hidden="true">❖</span>
+                              ) : (
+                                <span className="couplet-ornament couplet-ornament-empty" aria-hidden="true" />
+                              )}
                               <p className="hemistich">
                                 {renderTappableHemistich(m2, idx, 'm2', m1, m2, true)}
                               </p>
@@ -622,6 +632,21 @@ export function PoemReader({
                               <ImageIcon size={13} />
                               <span>کارت شعر</span>
                             </button>
+
+                            <button
+                              type="button"
+                              className="editorial-btn"
+                              onClick={() =>
+                                setContribContext({
+                                  kind: 'correction',
+                                  scope: 'couplet',
+                                  coupletIndex: idx,
+                                })
+                              }
+                            >
+                              <MessageSquarePlus size={13} />
+                              <span>اصلاحیه</span>
+                            </button>
                           </div>
                         )}
                       </div>
@@ -663,6 +688,19 @@ export function PoemReader({
                 </button>
               </nav>
 
+              {activeBook && (
+                <PoemSupplementarySection
+                  manifest={manifest}
+                  poet={poet}
+                  activeBook={activeBook}
+                  poem={activePoem}
+                  sameBookPoems={poems}
+                  refreshToken={suppRefreshToken}
+                  onNavigateToPoem={onNavigateToPoem}
+                  onOpenContribute={(kind) => setContribContext({ kind })}
+                />
+              )}
+
               <div className="shortcut-legend" aria-hidden="true">
                 <span className="shortcut-pair">
                   <span className="kbd-chip">←</span> بعدی
@@ -699,6 +737,14 @@ export function PoemReader({
                     )
                 : undefined
             }
+            onSuggestCorrection={(p) =>
+              setContribContext({
+                kind: 'correction',
+                scope: p.scope,
+                coupletIndex: p.coupletIndex,
+                word: p.word,
+              })
+            }
           />
         )}
       </div>
@@ -732,6 +778,17 @@ export function PoemReader({
             <ArrowLeft size={14} />
           </button>
         </div>
+      )}
+
+      {activePoem && activeBook && (
+        <ContributionModal
+          context={contribContext}
+          poetName={poet.name}
+          bookTitle={activeBook.title}
+          poem={activePoem}
+          onClose={() => setContribContext(null)}
+          onApproved={() => setSuppRefreshToken((t) => t + 1)}
+        />
       )}
     </div>
   );

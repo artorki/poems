@@ -5,10 +5,12 @@ import { CommandPalette } from './components/CommandPalette';
 import { DiscoveryAtlas } from './components/DiscoveryAtlas';
 import { EditorialHome } from './components/EditorialHome';
 import { FalHafezStudio } from './components/FalHafezStudio';
+import { FeaturesGuideView } from './components/FeaturesGuideView';
 import { KashkoolView } from './components/KashkoolView';
 import { MoshaerehStudio } from './components/MoshaerehStudio';
 import { PoemReader } from './components/PoemReader';
 import { PoetBooksView } from './components/PoetBooksView';
+import { PoetsDirectoryView } from './components/PoetsDirectoryView';
 import { SearchStudio } from './components/SearchStudio';
 import { ShareCardModal } from './components/ShareCardModal';
 import { TypographyDrawer } from './components/TypographyDrawer';
@@ -129,14 +131,13 @@ export function App() {
 
   return (
     <div className={`app-shell${settings.zenMode ? ' zen-active' : ''}`}>
-      {/* Clean Editorial Topbar (no [ش] icon; ultra-minimal on Poem Reader page) */}
+      {/* Clean Editorial Topbar */}
       <header className="editorial-topbar">
         <div className="topbar-inner">
           <button type="button" className="brand-anchor" onClick={navigateHome}>
             گنجینهٔ شعر پارسی
           </button>
 
-          {/* Show desktop nav tabs on non-reader pages; keep reader page pure & uncluttered */}
           {!isReaderView && (
             <nav className="topbar-nav" aria-label="بخش‌های اصلی">
               <button
@@ -146,6 +147,14 @@ export function App() {
                 onClick={navigateHome}
               >
                 پیشخوان
+              </button>
+              <button
+                type="button"
+                className="nav-tab-btn"
+                data-active={route.view === 'poets' || route.view === 'poet-books' || route.view === 'book-poems'}
+                onClick={() => navigateSection('poets')}
+              >
+                دفتر سخنوران
               </button>
               <button
                 type="button"
@@ -187,6 +196,14 @@ export function App() {
               >
                 کشکول
               </button>
+              <button
+                type="button"
+                className="nav-tab-btn"
+                data-active={route.view === 'guide'}
+                onClick={() => navigateSection('guide')}
+              >
+                معرفی امکانات
+              </button>
             </nav>
           )}
 
@@ -221,9 +238,21 @@ export function App() {
       ) : route.view === 'home' ? (
         <EditorialHome
           manifest={manifest}
-          onOpenPoetBooks={navigateToPoet}
+          onNavigateSection={navigateSection}
           onOpenPoem={navigateToPoem}
           onOpenCommandPalette={() => setPaletteOpen(true)}
+        />
+      ) : route.view === 'poets' ? (
+        <PoetsDirectoryView
+          manifest={manifest}
+          onNavigateHome={navigateHome}
+          onOpenPoetBooks={navigateToPoet}
+        />
+      ) : route.view === 'guide' ? (
+        <FeaturesGuideView
+          manifest={manifest}
+          onNavigateHome={navigateHome}
+          onNavigateSection={navigateSection}
         />
       ) : route.view === 'search' ? (
         <SearchStudio manifest={manifest} onOpenPoem={navigateToPoem} />
@@ -239,6 +268,7 @@ export function App() {
         <PoetBooksView
           poet={activePoet}
           onNavigateHome={navigateHome}
+          onNavigatePoets={() => navigateSection('poets')}
           onSelectBook={navigateToBook}
         />
       ) : route.view === 'book-poems' && activePoet && activeBook ? (
@@ -251,6 +281,7 @@ export function App() {
         />
       ) : route.view === 'reader' && activePoet ? (
         <PoemReader
+          manifest={manifest}
           poet={activePoet}
           bookSlug={route.bookSlug}
           poemId={route.poemId}
@@ -268,7 +299,7 @@ export function App() {
           <h2>صفحهٔ مورد نظر یافت نشد</h2>
           <p>نشانی درخواستی با هیچ‌یک از سخنوران یا کتاب‌های موجود تطابق ندارد.</p>
           <button type="button" className="editorial-btn" onClick={navigateHome}>
-            بازگشت به پیشخوان ادبی
+            بازگشت به پیشخوان
           </button>
         </main>
       )}
@@ -278,7 +309,7 @@ export function App() {
         طراحی و توسعه توسط امینرضا ترکی
       </footer>
 
-      {/* Unified Menu Drawer (all navigation, search, typography & theme controls in one clean menu) */}
+      {/* Unified Menu Drawer */}
       {menuOpen && (
         <div
           className="drawer-backdrop"
@@ -313,7 +344,18 @@ export function App() {
                     setMenuOpen(false);
                   }}
                 >
-                  <span>پیشخوان ادبی</span>
+                  <span>پیشخوان</span>
+                </button>
+                <button
+                  type="button"
+                  className="menu-nav-item"
+                  data-active={route.view === 'poets'}
+                  onClick={() => {
+                    navigateSection('poets');
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span>دفتر سخنوران</span>
                 </button>
                 <button
                   type="button"
@@ -370,6 +412,17 @@ export function App() {
                 >
                   <span>کشکول شخصی</span>
                 </button>
+                <button
+                  type="button"
+                  className="menu-nav-item"
+                  data-active={route.view === 'guide'}
+                  onClick={() => {
+                    navigateSection('guide');
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span>معرفی امکانات سایت</span>
+                </button>
               </nav>
 
               <div className="menu-section-label">ابزارها و تنظیمات نمایش</div>
@@ -415,7 +468,7 @@ export function App() {
         </div>
       )}
 
-      {/* Command Palette (Ctrl+K / /) */}
+      {/* Command Palette */}
       {manifest && (
         <CommandPalette
           open={paletteOpen}

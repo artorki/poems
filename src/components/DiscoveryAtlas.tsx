@@ -167,7 +167,7 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
                   )
                 }
               >
-                <span>قرائت کامل شعر</span>
+                <span>مطالعهٔ کامل شعر</span>
                 <ArrowLeft size={14} />
               </button>
             </div>
@@ -248,7 +248,7 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
                           className="editorial-btn"
                           onClick={() => onOpenPoem(sample.p, undefined, sample.id, 0)}
                         >
-                          <span>قرائت شعر</span>
+                          <span>مطالعهٔ شعر</span>
                           <ArrowLeft size={13} />
                         </button>
                       </div>

@@ -34,6 +34,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from prosody_engine import estimate_meter
+from reclassify_themes import classify_poem_themes
 
 warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 
@@ -651,7 +652,7 @@ def parse_epub_poems(epub_path: Path, poet_slug: str) -> Dict[str, Any]:
                     " ".join(m for c in couplets for m in c if m),
                     unify_alef=True,
                 )
-                themes = classify_themes(norm_full)
+                themes = classify_poem_themes(couplets, radif=radif, book_slug=slugify_book(book_title, 1), poet_slug=poet_slug)
 
                 books_poems[book_title].append(
                     {
@@ -761,7 +762,7 @@ def build_corpus() -> None:
     # Clean output directory (preserve .gitkeep)
     if OUTPUT_DATA_DIR.exists():
         for child in OUTPUT_DATA_DIR.iterdir():
-            if child.name in (".gitkeep", "glossary_core.json"):
+            if child.name in (".gitkeep", "glossary_core.json", "enrichment_registry.json"):
                 continue
             if child.is_dir():
                 shutil.rmtree(child)

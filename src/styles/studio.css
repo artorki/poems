@@ -143,8 +143,8 @@
 }
 
 .search-hit-row {
-  padding: 1.05rem 0.65rem;
-  border-bottom: 1px solid var(--border-hairline);
+  padding: 1.15rem 0.75rem;
+  border-bottom: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
@@ -325,9 +325,9 @@
 
 /* 4. Random Discovery & Thematic Atlas */
 .random-stage {
-  border: 1px solid var(--ink-primary);
+  border: 1px solid var(--border-strong);
   background-color: var(--bg-elevated);
-  padding: 1.75rem;
+  padding: 1.85rem;
   margin-bottom: 2.75rem;
   transition: opacity 220ms ease;
 }

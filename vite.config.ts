@@ -12,7 +12,7 @@ export default defineConfig({
       manifest: {
         name: 'گنجینهٔ شعر پارسی',
         short_name: 'شعر پارسی',
-        description: 'قرائت‌خانهٔ ویراسته و آفلاین شعر فارسی با عروض، مشاعره و تفأل حافظ',
+        description: 'تالار مطالعهٔ ویراسته و آفلاین شعر فارسی با عروض، مشاعره و تفأل حافظ',
         lang: 'fa',
         dir: 'rtl',
         display: 'standalone',

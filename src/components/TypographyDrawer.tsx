@@ -151,7 +151,7 @@ export function TypographyDrawer({
               id="reader-font-size"
               type="range"
               className="editorial-range"
-              min={1.0}
+              min={0.85}
               max={1.65}
               step={0.05}
               value={settings.fontSize}

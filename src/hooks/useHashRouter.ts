@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 
+export type AppSection =
+  | 'poets'
+  | 'search'
+  | 'moshaereh'
+  | 'fal'
+  | 'discover'
+  | 'kashkool'
+  | 'guide';
+
 export type AppRoute =
   | { view: 'home' }
+  | { view: 'poets' }
+  | { view: 'guide' }
   | { view: 'poet-books'; poetSlug: string }
   | { view: 'book-poems'; poetSlug: string; bookSlug: string }
   | {
@@ -32,6 +43,8 @@ function parseHash(hash: string): AppRoute {
   const parts = pathPart.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
   const head = parts[0];
 
+  if (head === 'poets') return { view: 'poets' };
+  if (head === 'guide') return { view: 'guide' };
   if (head === 'search') return { view: 'search' };
   if (head === 'moshaereh') return { view: 'moshaereh' };
   if (head === 'fal') return { view: 'fal' };
@@ -107,12 +120,9 @@ export function useHashRouter() {
     window.location.hash = '#/';
   }, []);
 
-  const navigateSection = useCallback(
-    (section: 'search' | 'moshaereh' | 'fal' | 'discover' | 'kashkool') => {
-      window.location.hash = `#/${section}`;
-    },
-    [],
-  );
+  const navigateSection = useCallback((section: AppSection) => {
+    window.location.hash = `#/${section}`;
+  }, []);
 
   const navigateToPoet = useCallback((poetSlug: string) => {
     window.location.hash = buildPoetHash(poetSlug);

@@ -36,3 +36,11 @@ On first request, `Code.gs` automatically creates three frozen-header tabs in yo
 - `Cache_Glossary` — Cached word definitions (`word` → JSON)
 - `Cache_Analyses` — Cached couplet scansion & rhetorical devices (`poem_id#couplet_index` → JSON)
 - `Cache_Fal` — Cached Fal-e Hafez interpretations (`poem_id#shahed_index` → JSON)
+
+## Community Contributions & AI Moderation (`Community_Contributions`)
+When users submit a correction (`correction`), song (`song`), or manuscript (`manuscript`):
+1. `Code.gs` validates structure and `https://` URLs.
+2. If `GEMINI_API_KEY` is configured in Script Properties, Gemini evaluates relevance, literary accuracy, and safety:
+   - `approved` (confidence >= 0.7): stored in `Community_Contributions` with status `approved` and immediately visible to **all users**.
+   - `rejected`: stored with status `rejected` and reason returned to the submitter.
+3. If `GEMINI_API_KEY` is not set yet, submissions are safely stored as `pending` so you can review and change the `status` column to `approved` manually in Google Sheets at any time.

@@ -1,4 +1,4 @@
-import { BookMarked, Sparkles, X } from 'lucide-react';
+import { BookMarked, MessageSquarePlus, Sparkles, X } from 'lucide-react';
 import type { CoupletAnalysisResult, GlossaryEntry } from '../services/linguisticService';
 import { getGasEndpoint } from '../services/linguisticService';
 import { toPersianDigits } from '../utils/persian';
@@ -25,12 +25,14 @@ interface MarginaliaPanelProps {
   state: MarginaliaState;
   onClose: () => void;
   onRequestAiCouplet?: () => void;
+  onSuggestCorrection?: (payload: { scope: 'word' | 'couplet'; coupletIndex: number; word?: string }) => void;
 }
 
 export function MarginaliaPanel({
   state,
   onClose,
   onRequestAiCouplet,
+  onSuggestCorrection,
 }: MarginaliaPanelProps) {
   if (state.kind === 'closed') return null;
 
@@ -181,6 +183,29 @@ export function MarginaliaPanel({
             )}
           </div>
         ) : null}
+        {onSuggestCorrection && (
+          <div style={{ marginTop: '1.15rem', paddingTop: '0.9rem', borderTop: '1px solid var(--border-subtle)' }}>
+            <button
+              type="button"
+              className="editorial-btn"
+              style={{ width: '100%', justifyContent: 'center' }}
+              onClick={() =>
+                onSuggestCorrection(
+                  state.kind === 'word'
+                    ? { scope: 'word', coupletIndex: state.coupletIndex, word: state.word }
+                    : { scope: 'couplet', coupletIndex: state.coupletIndex },
+                )
+              }
+            >
+              <MessageSquarePlus size={14} />
+              <span>
+                {state.kind === 'word'
+                  ? 'گزارش یا پیشنهاد اصلاح معنی این واژه'
+                  : 'گزارش یا پیشنهاد اصلاح عروض و شرح این بیت'}
+              </span>
+            </button>
+          </div>
+        )}
       </div>
     </aside>
   );
