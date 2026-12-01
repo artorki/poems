@@ -1,12 +1,12 @@
 # گنجینهٔ شعر پارسی — Persian Poetry Web Application
 
-An offline-first, museum-grade editorial web application for classical and contemporary Persian poetry built with **Vite + React + TypeScript**, pre-sharded static JSON corpora, self-hosted local Persian fonts (`Shazde`), and an optional serverless **Google Apps Script (GAS)** linguistic intelligence proxy.
+An offline-first, museum-grade editorial web application for classical and contemporary Persian poetry built with **Vite + React + TypeScript**, pre-sharded static JSON corpora, self-hosted local Persian fonts (`Kook`), and an optional serverless **Google Apps Script (GAS)** linguistic intelligence proxy.
 
 ---
 
 ## Core Architecture
 
-* **Zero External CDN Reliance:** All fonts (`./public/fonts/Shazde-*.woff2`) and corpus data (`./public/data/`) are self-hosted so PWA offline mode and high-DPI HTML5 Canvas share cards work with zero CORS issues.
+* **Zero External CDN Reliance:** All fonts (`./public/fonts/Kook-*.woff2` & `.woff`) and corpus data (`./public/data/`) are self-hosted so PWA offline mode and high-DPI HTML5 Canvas share cards work with zero CORS issues.
 * **3-Color Editorial DNA:** Paper surface (`#d9d2c2`), structural jade (`#2e4e43`), and lacquer ruby (`#732229`), plus an inverted obsidian-cypress Night Reading Mode (`#141d19`).
 * **Static Sharded Corpus (`./public/data/`):** 47 poets · 59,688 poems · 734,172 couplets partitioned into <400 KB UTF-8 JSON shards with precomputed Mosha'ereh letter indexes (`moshaereh/{letter}.json`), 8-theme classification (`themes.json`), classical poetic glossary (`glossary_core.json`), and global/per-poet search shards (`search/`).
 * **Literary Studios & Reader:**

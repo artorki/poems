@@ -15,20 +15,22 @@ This document records the canonical workspace state established in **Phase 0 (Wo
 
 ## Local Font System (`./src/styles/fonts.css`)
 
-All font files are stored in `./public/fonts/` in web-safe `.woff2` format:
+All font files are stored in `./public/fonts/` in web-safe `.woff2` and `.woff` formats:
 
-| Font Family | File | Weight | Style | Format |
+| Font Family | Files | Weight | Style | Formats |
 | :--- | :--- | :--- | :--- | :--- |
-| `Shazde` | `/fonts/Shazde-Light.woff2` | `300` | `normal` | `woff2` |
-| `Shazde` | `/fonts/Shazde-Regular.woff2` | `400` | `normal` | `woff2` |
-| `Shazde` | `/fonts/Shazde-Bold.woff2` | `700` | `normal` | `woff2` |
-| `Shazde` | `/fonts/Shazde-Black.woff2` | `900` | `normal` | `woff2` |
+| `Kook` | `/fonts/Kook-ExtraLight.woff2` / `.woff` | `200` | `normal` | `woff2`, `woff` |
+| `Kook` | `/fonts/Kook-Light.woff2` / `.woff` | `300` | `normal` | `woff2`, `woff` |
+| `Kook` | `/fonts/Kook-Regular.woff2` / `.woff` | `400` | `normal` | `woff2`, `woff` |
+| `Kook` | `/fonts/Kook-Medium.woff2` / `.woff` | `500` | `normal` | `woff2`, `woff` |
+| `Kook` | `/fonts/Kook-Bold.woff2` / `.woff` | `700` | `normal` | `woff2`, `woff` |
+| `Kook` | `/fonts/Kook-ExtraBold.woff2` / `.woff` | `800` | `normal` | `woff2`, `woff` |
 
 ### Semantic CSS Variables
 
-- `--font-ui`: `'Shazde', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif` — Interface controls, navigation, and metadata.
-- `--font-poetry`: `'Shazde', Georgia, 'Times New Roman', serif` — Classical/editorial literary Persian couplets and reading views.
-- `--font-display`: `var(--font-poetry)` — Titles, seals, and headers (mapped to `--font-poetry` since one local family is currently installed; use `font-weight: 700` or `900` for monumental display hierarchy).
+- `--font-ui`: `'Kook', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif` — Interface controls, navigation, and metadata.
+- `--font-poetry`: `'Kook', Georgia, 'Times New Roman', serif` — Classical/editorial literary Persian couplets and reading views.
+- `--font-display`: `var(--font-poetry)` — Titles, seals, and headers (mapped to `--font-poetry` since one local family is currently installed; use `font-weight: 700` or `800` for monumental display hierarchy).
 
 ---
 
@@ -89,7 +91,7 @@ Total `.epub` collections organized: **47**
 ## Directory Architecture
 
 - `./raw_epubs/` — 47 raw Persian poetry `.epub` source files (gitignored)
-- `./public/fonts/` — Self-hosted `.woff2` fonts (`Shazde` 300/400/700/900)
+- `./public/fonts/` — Self-hosted `.woff2` & `.woff` fonts (`Kook` 200/300/400/500/700/800)
 - `./public/data/` — Target directory for static JSON corpus generated in Phase 1
 - `./scripts/` — Python ETL & prosody pipeline (`requirements.txt` configured)
 - `./gas/` — Google Apps Script optional backend (Phase 4)
