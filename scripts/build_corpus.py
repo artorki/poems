@@ -14,6 +14,7 @@ deterministic, sharded, GitHub-Pages-ready static JSON database in ./public/data
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
@@ -23,6 +24,7 @@ import sys
 import warnings
 import zipfile
 from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 from xml.etree import ElementTree as ET
@@ -41,17 +43,32 @@ warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 
 ROOT_DIR = SCRIPT_DIR.parent
 RAW_EPUBS_DIR = ROOT_DIR / "raw_epubs"
+MISSING_EPUBS_DIR = ROOT_DIR / "missing_epubs"
 OUTPUT_DATA_DIR = ROOT_DIR / "public" / "data"
 
 # Keep every sharded JSON comfortably under 400 KB (UTF-8 bytes)
 MAX_CHUNK_BYTES = 370_000
 MAX_MOSHAEREH_PER_DIRECTION = 2000
 
+FEATURED_POET_SLUGS = ("hafez", "saadi", "moulavi", "ferdousi", "khayyam", "saeb")
+
+# Explicit exclusions for non-poetry / religious scripture / tafsir / non-Persian-poetry EPUBs
+EXCLUDED_MISSING_EPUBS: Dict[str, str] = {
+    "ghran-krim.epub": "non-poetry religious scripture (Quran)",
+    "zrtsht.epub": "non-poetry religious scripture prose translation (Avesta)",
+    "meybodi.epub": "non-poetry Quranic tafsir commentary prose (Kashf al-Asrar)",
+    "shah-asmaEil-sfvi-khtaii.epub": "non-Persian poetry collection (Azerbaijani Turkish only)",
+}
+EXCLUDED_MISSING_EPUBS_LOWER: Dict[str, str] = {
+    k.lower(): v for k, v in EXCLUDED_MISSING_EPUBS.items()
+}
+
 # ---------------------------------------------------------------------------
 # Persian Text Normalization (Dual Storage)
 # ---------------------------------------------------------------------------
 
 DIACRITICS_RE = re.compile(r"[\u064b-\u065f\u0670\u06d6-\u06ed\u0640]")
+BIDI_CONTROL_RE = re.compile(r"[\u202a-\u202e\u2066-\u2069]")
 WHITESPACE_RE = re.compile(r"[ \t\r\f\v]+")
 EDGE_PUNCT_RE = re.compile(r"^[\s\u200c\u200d\u200f\u200e.,،؛:؟!«»\"'()\[\]{}\-—–…□*•·]+|[\s\u200c\u200d\u200f\u200e.,،؛:؟!«»\"'()\[\]{}\-—–…□*•·]+$")
 SEARCH_PUNCT_RE = re.compile(r"[.,،؛:؟!«»\"'()\[\]{}\-—–…□*•·/\\]+")
@@ -63,6 +80,7 @@ PERSIAN_TO_ASCII_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
 def clean_display_text(text: str) -> str:
     """Preserve original Persian punctuation & diacritics while cleaning layout noise."""
     t = text.replace("\xa0", " ").replace("\ufeff", "")
+    t = BIDI_CONTROL_RE.sub("", t)
     t = WHITESPACE_RE.sub(" ", t).strip()
     return t
 
@@ -168,11 +186,248 @@ POET_ERA_MAP: Dict[str, str] = {
     "mhmdeli-bhmni": "قرن ۱۴ (معاصر)",
     "fazl-nzri": "قرن ۱۴ (معاصر)",
     "shiva-frazmnd": "قرن ۱۴ (معاصر)",
+    # Extended corpus (233 valid poets from missing_epubs/)
+    "abbadi": "قرن ۵ و ۶ هجری",
+    "abdullah": "قرن ۵ هجری",
+    "abolala": "قرن ۴ هجری (سامانی)",
+    "abolhasan": "قرن ۱۱ هجری (سبک هندی)",
+    "abolhoseyn": "قرن ۴ هجری (سامانی)",
+    "abolmoayyed": "قرن ۴ هجری (سامانی)",
+    "abueshagh": "قرن ۴ هجری (سامانی)",
+    "abusaeed": "قرن ۴ و ۵ هجری",
+    "adib": "قرن ۱۴ (مشروطه و معاصر)",
+    "afsar": "قرن ۱۴ (معاصر)",
+    "afzal": "قرن ۶ هجری",
+    "ahmd-prvin": "قرن ۱۴ (معاصر)",
+    "akhsikati": "قرن ۶ هجری",
+    "aliar": "قرن ۱۴ و ۱۵ (معاصر)",
+    "amagh": "قرن ۵ و ۶ هجری",
+    "amir": "قرن ۵ و ۶ هجری (سلجوقی)",
+    "aref": "قرن ۱۴ (مشروطه و معاصر)",
+    "aroozi": "قرن ۶ هجری (نثر)",
+    "asad": "قرن ۵ هجری",
+    "asadi": "قرن ۵ هجری",
+    "ashofte": "قرن ۱۳ هجری (بازگشت ادبی)",
+    "ashtari": "قرن ۱۴ (معاصر)",
+    "asiri": "قرن ۹ و ۱۰ هجری",
+    "asjadi": "قرن ۴ و ۵ هجری (غزنوی)",
+    "asrar": "قرن ۱۳ هجری",
+    "ayatib": "قرن ۱۴ (معاصر)",
+    "ayeshe": "قرن ۶ هجری",
+    "ayyooghi": "قرن ۵ هجری (غزنوی)",
+    "azar": "قرن ۱۲ هجری (بازگشت ادبی)",
+    "azraghi": "قرن ۵ هجری (سلجوقی)",
+    "babaafzal": "قرن ۶ و ۷ هجری",
+    "baghr-fdaghi-larstani": "قرن ۱۳ هجری (بومی‌سرا)",
+    "baha": "قرن ۶ و ۷ هجری",
+    "bahoo": "قرن ۱۱ و ۱۲ هجری",
+    "bajeyee": "قرن ۷ و ۸ هجری",
+    "balami": "قرن ۴ هجری (سامانی)",
+    "barmaki": "قرن ۴ هجری",
+    "bassam": "قرن ۴ هجری (سدهٔ ۳ و ۴ - آغاز شعر فارسی)",
+    "beyhaghi": "قرن ۵ هجری (غزنوی - نثر)",
+    "beylaghani": "قرن ۶ هجری (سبک آذربایجانی)",
+    "bhram-salki": "قرن ۱۴ (معاصر)",
+    "bolandeghbal": "قرن ۱۳ هجری",
+    "bolmasal": "قرن ۴ هجری (سامانی)",
+    "daghighi": "قرن ۴ هجری (سامانی)",
+    "davvd-mlkzadh": "قرن ۱۴ (معاصر)",
+    "daye": "قرن ۶ و ۷ هجری",
+    "dowlatshah": "قرن ۹ هجری (تیموری)",
+    "ebdalghhar-easi": "قرن ۱۴ (معاصر - نو)",
+    "ebneemad": "قرن ۸ هجری",
+    "ebnehesam": "قرن ۸ و ۹ هجری",
+    "ebneyamin": "قرن ۸ هجری",
+    "elhami": "قرن ۱۳ هجری",
+    "emad": "قرن ۱۴ (معاصر)",
+    "emadi": "قرن ۶ هجری",
+    "emami": "قرن ۷ هجری",
+    "eraghi": "قرن ۷ هجری (سبک عراقی)",
+    "eshraghb": "قرن ۱۲ و ۱۳ هجری",
+    "eynolghozat": "قرن ۶ هجری",
+    "faghani": "قرن ۹ و ۱۰ هجری (مکتب وقوع)",
+    "falaki": "قرن ۶ هجری (سبک آذربایجانی)",
+    "fani": "قرن ۹ هجری (تیموری)",
+    "fanoodi": "قرن ۱۳ و ۱۴",
+    "faralavi": "قرن ۴ هجری (سامانی)",
+    "farrokhi": "قرن ۴ و ۵ هجری (غزنوی)",
+    "fathalishah": "قرن ۱۳ هجری (بازگشت ادبی)",
+    "fayez": "قرن ۱۳ و ۱۴ (بومی‌سرا)",
+    "fayyaz": "قرن ۱۱ هجری (صفوی)",
+    "feyz": "قرن ۱۱ هجری (صفوی)",
+    "firooz": "قرن ۴ هجری (سدهٔ ۳ و ۴ - آغاز شعر فارسی)",
+    "fosooli": "قرن ۱۴ (معاصر)",
+    "fozooli": "قرن ۱۰ هجری",
+    "frasheri": "قرن ۱۳ و ۱۴",
+    "ghaemmagham": "قرن ۱۳ هجری (بازگشت ادبی)",
+    "ghaleb": "قرن ۱۳ هجری (سبک هندی)",
+    "ghani": "قرن ۱۱ هجری (سبک هندی)",
+    "ghari": "قرن ۹ هجری",
+    "ghasem": "قرن ۸ و ۹ هجری",
+    "ghassab": "قرن ۱۱ و ۱۲ هجری (صفوی)",
+    "ghatran": "قرن ۵ هجری",
+    "ghavami": "قرن ۶ هجری",
+    "ghazzali": "قرن ۵ و ۶ هجری (نثر)",
+    "ghobar": "قرن ۱۳ هجری (بازگشت ادبی)",
+    "ghodsi": "قرن ۱۱ هجری (سبک هندی)",
+    "ghomri": "قرن ۶ و ۷ هجری",
+    "gilani": "قرن ۵ و ۶ هجری",
+    "gorgani": "قرن ۴ هجری (سدهٔ ۳ و ۴ - آغاز شعر فارسی)",
+    "hajeb": "قرن ۱۳ و ۱۴",
+    "hamedani": "قرن ۱۴ (معاصر)",
+    "hamgar": "قرن ۷ هجری",
+    "hamid": "قرن ۶ هجری",
+    "hanzale": "قرن ۴ هجری (سدهٔ ۳ و ۴ - آغاز شعر فارسی)",
+    "hasan": "قرن ۶ هجری (غزنوی - سلجوقی)",
+    "hatef": "قرن ۱۲ هجری (بازگشت ادبی)",
+    "heydar": "قرن ۸ هجری",
+    "hmid-msdgh": "قرن ۱۴ (معاصر - نو)",
+    "hojviri": "قرن ۵ هجری (نثر)",
+    "homam": "قرن ۷ و ۸ هجری (سبک عراقی)",
+    "hoseyn": "قرن ۸ و ۹ هجری",
+    "hoseyni": "قرن ۷ و ۸ هجری",
+    "iraj": "قرن ۱۴ (مشروطه و معاصر)",
+    "iranshan": "قرن ۵ و ۶ هجری",
+    "jabali": "قرن ۶ هجری",
+    "jahan": "قرن ۸ هجری",
+    "jalal": "قرن ۸ هجری",
+    "jamal": "قرن ۶ هجری",
+    "jarooni": "قرن ۹ هجری (تیموری)",
+    "jeyhoon": "قرن ۱۳ هجری",
+    "jollab": "قرن ۴ هجری (سامانی)",
+    "joneyd": "قرن ۸ هجری",
+    "jooya": "قرن ۱۱ و ۱۲ هجری (سبک هندی)",
+    "kalim": "قرن ۱۱ هجری (سبک هندی)",
+    "kamal": "قرن ۶ و ۷ هجری",
+    "kambiz-sdighi-ksmaii": "قرن ۱۴ (معاصر)",
+    "karv": "قرن ۱۴ (معاصر - نو)",
+    "kashi": "قرن ۴ هجری (سامانی)",
+    "kavh-svkhk-lari-shkib": "قرن ۱۴ (معاصر)",
+    "keikavus": "قرن ۵ هجری (نثر)",
+    "kermani": "قرن ۱۳ هجری",
+    "kesayee": "قرن ۴ هجری (سامانی - غزنوی)",
+    "khajenasir": "قرن ۷ هجری (نثر)",
+    "khaled": "قرن ۱۳ هجری",
+    "khalili": "قرن ۱۴ (معاصر)",
+    "khiali": "قرن ۹ هجری (تیموری)",
+    "khojandi": "قرن ۸ هجری (سبک عراقی)",
+    "khsrv-glsrkhi": "قرن ۱۴ (معاصر - نو)",
+    "khusfi": "قرن ۱۳ هجری",
+    "koohi": "قرن ۹ هجری",
+    "koosaj": "قرن ۸ هجری",
+    "labibi": "قرن ۵ هجری (غزنوی)",
+    "maghrebi": "قرن ۸ و ۹ هجری",
+    "mahabadi": "قرن ۱۳ هجری",
+    "mahsati": "قرن ۶ هجری",
+    "majzoob": "قرن ۱۱ هجری (صفوی)",
+    "manoochehri": "قرن ۵ هجری (غزنوی)",
+    "masih": "قرن ۱۱ هجری (سبک هندی)",
+    "masood": "قرن ۵ و ۶ هجری (غزنوی)",
+    "masoudi": "قرن ۴ هجری (سدهٔ ۳ و ۴ - آغاز شعر فارسی)",
+    "meyli": "قرن ۱۰ هجری (مکتب وقوع)",
+    "mhdi-shili": "قرن ۱۴ (معاصر)",
+    "mhmdhsn-bargh-shfiei": "قرن ۱۴ (معاصر - نو)",
+    "mmon": "قرن ۶ هجری (نثر)",
+    "moftagher": "قرن ۱۴ (معاصر)",
+    "mohit": "قرن ۱۳ هجری",
+    "mohtasham": "قرن ۱۰ هجری (صفوی)",
+    "mokhallad": "قرن ۴ هجری (سدهٔ ۳ و ۴ - آغاز شعر فارسی)",
+    "mokhtari": "قرن ۵ و ۶ هجری (غزنوی)",
+    "monshi": "قرن ۶ هجری (غزنوی - نثر)",
+    "moradi": "قرن ۴ هجری (سامانی)",
+    "mosabi": "قرن ۴ هجری (سامانی)",
+    "moshtagh": "قرن ۱۲ هجری (بازگشت ادبی)",
+    "mstfi-mjidi": "قرن ۱۴ (معاصر)",
+    "nadr-nadrpvr": "قرن ۱۴ (معاصر - نو)",
+    "naraghi": "قرن ۱۳ هجری",
+    "nasafi": "قرن ۱۱ و ۱۲ هجری (سبک هندی)",
+    "naser": "قرن ۸ هجری",
+    "naserkhosro": "قرن ۵ هجری",
+    "nashenas": "قرن ۵ هجری",
+    "nasimi": "قرن ۸ هجری",
+    "nayyer": "قرن ۱۳ هجری",
+    "naziri": "قرن ۱۰ و ۱۱ هجری (سبک هندی)",
+    "neshat": "قرن ۱۳ هجری (بازگشت ادبی)",
+    "njmh-zare": "قرن ۱۴ (معاصر)",
+    "noorali": "قرن ۱۲ و ۱۳ هجری",
+    "nouee": "قرن ۱۰ و ۱۱ هجری (سبک هندی)",
+    "nowras": "قرن ۱۱ هجری (سبک هندی)",
+    "omman": "قرن ۱۳ هجری",
+    "onsori": "قرن ۴ و ۵ هجری (غزنوی)",
+    "orfi": "قرن ۱۰ هجری (سبک هندی)",
+    "osmani": "قرن ۵ هجری (نثر)",
+    "ouhad": "قرن ۶ و ۷ هجری",
+    "ouhadi": "قرن ۷ و ۸ هجری (سبک عراقی)",
+    "pazevari": "قرن ۱۰ و ۱۱ هجری (بومی‌سرا)",
+    "prviz-natl-khanlri": "قرن ۱۴ (معاصر)",
+    "pzhman-bkhtiari": "قرن ۱۴ (معاصر)",
+    "rafigh": "قرن ۱۲ هجری (بازگشت ادبی)",
+    "rahi": "قرن ۱۴ (معاصر)",
+    "rashhe": "قرن ۱۳ هجری",
+    "razi": "قرن ۱۰ و ۱۱ هجری (صفوی)",
+    "rhedayat": "قرن ۱۳ هجری (بازگشت ادبی)",
+    "rn": "قرن ۶ هجری",
+    "rooh": "قرن ۸ هجری",
+    "rooni": "قرن ۵ و ۶ هجری (غزنوی)",
+    "rownaghi": "قرن ۴ هجری (سامانی)",
+    "saaghar": "قرن ۱۳ هجری (بازگشت ادبی)",
+    "saber": "قرن ۶ هجری (سلجوقی)",
+    "sadgh-srmd": "قرن ۱۴ (معاصر)",
+    "saeeda": "قرن ۱۱ هجری (سبک هندی)",
+    "safa": "قرن ۱۳ هجری",
+    "safayee": "قرن ۱۳ هجری",
+    "safi": "قرن ۱۳ هجری",
+    "saghir": "قرن ۱۴ (معاصر)",
+    "sahab": "قرن ۱۲ و ۱۳ هجری (بازگشت ادبی)",
+    "salman": "قرن ۸ هجری (سبک عراقی)",
+    "sam": "قرن ۱۰ هجری (صفوی)",
+    "samet": "قرن ۱۳ و ۱۴",
+    "sane": "قرن ۴ هجری (سامانی)",
+    "sbhan-gnji": "قرن ۱۴ (معاصر)",
+    "sepehri": "قرن ۴ هجری (سامانی)",
+    "seyf": "قرن ۷ و ۸ هجری",
+    "shahedi": "قرن ۹ و ۱۰ هجری",
+    "shahi": "قرن ۹ هجری (تیموری)",
+    "shahid": "قرن ۴ هجری (سامانی)",
+    "shahnematollah": "قرن ۸ و ۹ هجری",
+    "shahrestani": "قرن ۱۱ هجری (سبک هندی)",
+    "shaker": "قرن ۴ هجری (سامانی)",
+    "shater": "قرن ۱۳ و ۱۴",
+    "shivn-fvmni": "قرن ۱۴ (معاصر)",
+    "shooshtari": "قرن ۱۳ هجری",
+    "siavsh-ksraii": "قرن ۱۴ (معاصر - نیمایی)",
+    "sid-hamd-ahmdi": "قرن ۱۴ (معاصر)",
+    "sid-hmidrza-brghei": "قرن ۱۴ (معاصر)",
+    "simin-bhbhani": "قرن ۱۴ (معاصر)",
+    "soghdi": "قرن ۴ هجری (سدهٔ ۳ و ۴ - آغاز شعر فارسی)",
+    "soofi": "قرن ۹ هجری (تیموری)",
+    "soozani": "قرن ۶ هجری",
+    "tabib": "قرن ۱۲ هجری (بازگشت ادبی)",
+    "toghra": "قرن ۱۱ هجری (سبک هندی)",
+    "toghrol": "قرن ۱۴ (مشروطه و معاصر)",
+    "tokhari": "قرن ۴ هجری (سامانی)",
+    "torki": "قرن ۱۴ (مشروطه و معاصر)",
+    "vaez": "قرن ۱۱ هجری (صفوی)",
+    "vahdat": "قرن ۱۳ هجری",
+    "vahid": "قرن ۱۱ هجری (صفوی)",
+    "valad": "قرن ۷ و ۸ هجری",
+    "varavini": "قرن ۷ هجری (نثر)",
+    "varragh": "قرن ۴ هجری (سدهٔ ۳ و ۴ - آغاز شعر فارسی)",
+    "vasif": "قرن ۴ هجری (سدهٔ ۳ و ۴ - آغاز شعر فارسی)",
+    "vatvat": "قرن ۶ هجری",
+    "waqif": "قرن ۱۲ هجری (سبک هندی)",
+    "yaghma": "قرن ۱۳ هجری (بازگشت ادبی)",
+    "yazdi": "قرن ۱۴ (مشروطه و معاصر)",
+    "zahir": "قرن ۶ هجری",
+    "zahiri": "قرن ۶ و ۷ هجری",
 }
 
 MODERN_FREE_VERSE_POETS = {
     "ahmd-shamlv", "frvgh-frkhzad", "nima-ivshij", "shrab-sphri",
     "mhdi-akhvan-sals", "fridvn-mshiri", "shiva-frazmnd",
+    "bhram-salki", "ebdalghhar-easi", "hmid-msdgh", "kambiz-sdighi-ksmaii",
+    "karv", "khsrv-glsrkhi", "mhmdhsn-bargh-shfiei", "mstfi-mjidi",
+    "nadr-nadrpvr", "sbhan-gnji", "siavsh-ksraii",
 }
 PROSE_POETS = {"sadgh-hdait"}
 
@@ -315,6 +570,12 @@ def detect_poem_form(
     combined = normalize_persian(f"{book_title} {poem_title}", unify_alef=True)
     if "گلستان" in combined and any(len(c[0]) > 110 for c in couplets[:5]):
         return "نثر"
+    if any(len(m) > 220 for c in couplets[:12] for m in c if m):
+        return "نثر"
+    if any(len(m) > 115 for c in couplets[:10] for m in c if m) and not any(
+        k in combined for k in ("غزل", "رباعی", "دوبیتی", "قصیده", "قصاید", "قصائد", "مثنوی", "قطعه", "قطعات", "مقطعات")
+    ):
+        return "نثر"
     if "غزل" in combined:
         return "غزل"
     if "رباعی" in combined or "رباعیات" in combined:
@@ -425,21 +686,40 @@ def slugify_book(title: str, fallback_idx: int) -> str:
     """Create a deterministic, URL-safe ASCII/slug identifier for a book."""
     known = {
         "غزلیات": "ghazaliat",
+        "غزل‌ها": "ghazaliat",
+        "غزلها": "ghazaliat",
         "رباعیات": "robaiyat",
+        "رباعی‌ها": "robaiyat",
+        "رباعیها": "robaiyat",
         "قطعات": "ghetaat",
+        "مقطعات": "moghattaat",
         "قصاید": "ghasayed",
         "قصائد": "ghasayed",
+        "قصیده‌ها": "ghasayed",
         "مثنوی": "masnavi",
         "مثنوی معنوی": "masnavi",
         "مثنویات": "masnaviat",
+        "مثنوی‌ها": "masnaviat",
         "دیوان اشعار": "divan",
+        "دیوان": "divan",
+        "دیوان فارسی": "divan-farsi",
+        "دیوان اشعار فارسی": "divan-farsi",
         "دیوان شمس": "divan-shams",
+        "اشعار": "ashaar",
+        "اشعار نو": "ashaar-no",
+        "مجموعه اشعار": "majmooeh",
+        "گزیدهٔ اشعار": "gozideh",
+        "گزیده اشعار": "gozideh",
+        "اشعار پراکنده": "parakandeh",
+        "ابیات پراکنده": "parakandeh",
         "شاهنامه": "shahnameh",
         "بوستان": "boostan",
         "گلستان": "golestan",
         "ترجیعات": "tarjiat",
         "ترجیع بند": "tarjiband",
         "ترکیب بند": "tarkibband",
+        "ترکیب‌بندها": "tarkibband",
+        "ترکیبات": "tarkibband",
         "مسمطات": "mosammatat",
         "ساقی نامه": "saghinameh",
         "ساقی‌نامه": "saghinameh",
@@ -1089,5 +1369,446 @@ def build_corpus() -> None:
     print(f"  Global search shards: {len(global_search_chunks)}")
 
 
+def _parse_epub_worker(args: Tuple[str, str]) -> Tuple[str, Optional[Dict[str, Any]], Optional[str]]:
+    """Top-level worker function (Windows spawn-safe) to parse a single EPUB."""
+    epub_str, poet_slug = args
+    try:
+        data = parse_epub_poems(Path(epub_str), poet_slug)
+        total_p = sum(len(v) for v in data["books_poems"].values())
+        if total_p == 0:
+            return (epub_str, None, "empty EPUB (0 parsed poems)")
+        return (epub_str, data, None)
+    except Exception as exc:
+        return (epub_str, None, f"parse/zip error: {exc}")
+
+
+def _quick_epub_title(epub_path: Path) -> Optional[str]:
+    """Read dc:title from an EPUB OPF quickly for deduplication."""
+    try:
+        with zipfile.ZipFile(epub_path, "r") as zf:
+            opf = next((n for n in zf.namelist() if n.endswith(".opf")), None)
+            if not opf:
+                return None
+            soup = BeautifulSoup(zf.read(opf), "xml")
+            title_el = soup.find("dc:title") or soup.find("title")
+            return clean_display_text(title_el.text) if title_el and title_el.text else None
+    except Exception:
+        return None
+
+
+def merge_missing_epubs(missing_dir: Path = MISSING_EPUBS_DIR, workers: int = 0) -> None:
+    """
+    Incrementally ingest all valid new EPUBs from missing_dir into public/data/
+    while keeping all existing poets in manifest.json 100% intact.
+    """
+    manifest_path = OUTPUT_DATA_DIR / "manifest.json"
+    if not manifest_path.exists():
+        raise FileNotFoundError(f"Existing manifest not found: {manifest_path}")
+    if not missing_dir.exists():
+        raise FileNotFoundError(f"Missing EPUBs directory not found: {missing_dir}")
+
+    existing_manifest = json.loads(manifest_path.read_text("utf-8"))
+    existing_poets: List[Dict[str, Any]] = existing_manifest.get("poets", [])
+    before_count = len(existing_poets)
+
+    existing_slugs = {p["slug"].lower() for p in existing_poets}
+    existing_names_norm = {normalize_persian(p["name"], unify_alef=True) for p in existing_poets}
+
+    epub_files = sorted(missing_dir.glob("*.epub"))
+    print(f"Existing poets in manifest.json: {before_count}")
+    print(f"Scanning {len(epub_files)} EPUB files in {missing_dir}...")
+
+    skipped: List[Tuple[str, str]] = []
+    candidates: List[Tuple[str, str]] = []
+    batch_slugs: set = set()
+    batch_names: set = set()
+
+    for epub_path in epub_files:
+        fname_lower = epub_path.name.lower()
+        if fname_lower in EXCLUDED_MISSING_EPUBS_LOWER:
+            skipped.append((epub_path.name, EXCLUDED_MISSING_EPUBS_LOWER[fname_lower]))
+            continue
+
+        slug = epub_path.stem.lower()
+        if slug in existing_slugs or slug in batch_slugs:
+            skipped.append((epub_path.name, f"duplicate slug ({slug})"))
+            continue
+
+        title = _quick_epub_title(epub_path)
+        if not title:
+            skipped.append((epub_path.name, "corrupted archive or missing OPF title"))
+            continue
+
+        title_norm = normalize_persian(title, unify_alef=True)
+        if title_norm in existing_names_norm or title_norm in batch_names:
+            skipped.append((epub_path.name, f"duplicate poet name ({title})"))
+            continue
+
+        batch_slugs.add(slug)
+        batch_names.add(title_norm)
+        candidates.append((str(epub_path), slug))
+
+    print(f"Valid new EPUBs to ingest: {len(candidates)} | Skipped: {len(skipped)}")
+
+    # Parse new EPUBs in parallel (Windows-safe ProcessPoolExecutor)
+    max_workers = workers if workers > 0 else max(1, min(os.cpu_count() or 4, 6))
+    parsed_new: List[Dict[str, Any]] = []
+
+    if max_workers > 1 and len(candidates) > 4:
+        print(f"Parsing {len(candidates)} EPUBs using {max_workers} parallel workers...")
+        with ProcessPoolExecutor(max_workers=max_workers) as pool:
+            for idx, (epub_str, data, err) in enumerate(pool.map(_parse_epub_worker, candidates), 1):
+                if err or not data:
+                    skipped.append((Path(epub_str).name, err or "empty"))
+                else:
+                    parsed_new.append(data)
+                if idx % 25 == 0 or idx == len(candidates):
+                    print(f"  Parsed {idx}/{len(candidates)} EPUBs...", flush=True)
+    else:
+        for idx, item in enumerate(candidates, 1):
+            epub_str, data, err = _parse_epub_worker(item)
+            if err or not data:
+                skipped.append((Path(epub_str).name, err or "empty"))
+            else:
+                parsed_new.append(data)
+
+    # Write sharded poet & per-poet search files for every newly parsed poet
+    next_poet_id = max((int(p.get("id", 0)) for p in existing_poets), default=0) + 1
+    new_manifest_poets: List[Dict[str, Any]] = []
+    search_dir = OUTPUT_DATA_DIR / "search"
+    search_dir.mkdir(parents=True, exist_ok=True)
+
+    for poet_data in parsed_new:
+        poet_slug = poet_data["slug"]
+        poet_dir = OUTPUT_DATA_DIR / "poets" / poet_slug
+        if poet_dir.exists():
+            shutil.rmtree(poet_dir)
+        poet_dir.mkdir(parents=True, exist_ok=True)
+
+        poet_poem_count = 0
+        poet_couplet_count = 0
+        manifest_books: List[Dict[str, Any]] = []
+        poet_search_records: List[List[str]] = []
+        used_book_slugs: set = set()
+
+        for b_idx, book_title in enumerate(poet_data["book_order"], 1):
+            poems = poet_data["books_poems"][book_title]
+            if not poems:
+                continue
+
+            base_book_slug = slugify_book(book_title, b_idx)
+            book_slug = base_book_slug
+            suffix = 2
+            while book_slug in used_book_slugs:
+                book_slug = f"{base_book_slug}-{suffix}"
+                suffix += 1
+            used_book_slugs.add(book_slug)
+
+            public_poems: List[Dict[str, Any]] = []
+            book_couplets = 0
+            for poem in poems:
+                poem.pop("_norm_full", None)
+                book_couplets += len(poem["couplets"])
+                public_poems.append(poem)
+
+            chunks_meta = write_sharded_list(
+                public_poems,
+                poet_dir,
+                book_slug,
+                wrapper_fn=lambda chunk, part, total: {
+                    "poet": poet_slug,
+                    "book": book_slug,
+                    "title": book_title,
+                    "part": part,
+                    "total_parts": total,
+                    "poems": chunk,
+                },
+            )
+
+            poem_cursor = 0
+            for cm in chunks_meta:
+                chunk_file = cm["file"]
+                chunk_slice = public_poems[poem_cursor : poem_cursor + cm["count"]]
+                poem_cursor += cm["count"]
+                for poem in chunk_slice:
+                    title_norm = normalize_persian(poem["title"], unify_alef=True)
+                    full_norm = normalize_persian(
+                        " ".join(m for c in poem["couplets"] for m in c if m),
+                        unify_alef=True,
+                    )
+                    poet_search_records.append(
+                        [poem["id"], book_slug, chunk_file, title_norm, full_norm]
+                    )
+
+            poet_poem_count += len(public_poems)
+            poet_couplet_count += book_couplets
+
+            manifest_books.append(
+                {
+                    "id": f"{poet_slug}-{book_slug}",
+                    "slug": book_slug,
+                    "title": book_title,
+                    "poem_count": len(public_poems),
+                    "couplet_count": book_couplets,
+                    "chunks": [
+                        {
+                            "file": f"poets/{poet_slug}/{cm['file']}",
+                            "poem_count": cm["count"],
+                            "size_bytes": cm["size_bytes"],
+                        }
+                        for cm in chunks_meta
+                    ],
+                }
+            )
+
+        poet_search_chunks = write_sharded_list(
+            poet_search_records,
+            search_dir,
+            poet_slug,
+            wrapper_fn=lambda chunk, part, total: {
+                "poet": poet_slug,
+                "part": part,
+                "total_parts": total,
+                "fields": ["id", "book", "file", "title", "text"],
+                "items": chunk,
+            },
+        )
+
+        new_manifest_poets.append(
+            {
+                "id": next_poet_id,
+                "slug": poet_slug,
+                "name": poet_data["name"],
+                "era": poet_data["era"],
+                "bio_short": poet_data["bio_short"],
+                "poem_count": poet_poem_count,
+                "couplet_count": poet_couplet_count,
+                "search_shards": [f"search/{cm['file']}" for cm in poet_search_chunks],
+                "books": manifest_books,
+            }
+        )
+        next_poet_id += 1
+
+    all_poets = existing_poets + new_manifest_poets
+    print(f"Rebuilding global indexes across all {len(all_poets)} poets...")
+
+    # Rebuild global_index, moshaereh, themes, and stats cleanly from on-disk poet JSONs
+    global_search_entries: List[List[str]] = []
+    moshaereh_starts: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    moshaereh_ends: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    moshaereh_total_starts: Counter = Counter()
+    moshaereh_total_ends: Counter = Counter()
+    theme_counts: Counter = Counter()
+    theme_samples: Dict[str, List[Dict[str, str]]] = defaultdict(list)
+    form_counts: Counter = Counter()
+
+    total_poems = 0
+    total_couplets = 0
+    total_radif_detected = 0
+    total_meter_tagged = 0
+
+    # Fair per-poet cap (featured poets get higher weight, all poets represented)
+    for poet_meta in all_poets:
+        poet_slug = poet_meta["slug"]
+        cap = 55 if poet_slug in FEATURED_POET_SLUGS else 12
+        poet_mosh_start_seen: Counter = Counter()
+        poet_mosh_end_seen: Counter = Counter()
+
+        for book in poet_meta.get("books", []):
+            book_slug = book["slug"]
+            for ch in book.get("chunks", []):
+                chunk_path = OUTPUT_DATA_DIR / ch["file"]
+                chunk_file = Path(ch["file"]).name
+                payload = json.loads(chunk_path.read_text("utf-8"))
+                for poem in payload.get("poems", []):
+                    couplets = poem.get("couplets", [])
+                    total_poems += 1
+                    total_couplets += len(couplets)
+                    form = poem.get("form", "غزل")
+                    form_counts[form] += 1
+                    if poem.get("radif"):
+                        total_radif_detected += 1
+                    if poem.get("meter_hint"):
+                        total_meter_tagged += 1
+
+                    # Global search entry (title + first couplet)
+                    if couplets:
+                        first_c = couplets[0]
+                        first_display = normalize_persian(
+                            f"{first_c[0]} {first_c[1]}".strip(), unify_alef=False
+                        )
+                        title_display = normalize_persian(poem.get("title", ""), unify_alef=False)
+                        global_search_entries.append(
+                            [poem["id"], poet_slug, book_slug, chunk_file, title_display, first_display]
+                        )
+
+                    # Theme stats & diverse samples
+                    for tname in poem.get("themes", []):
+                        theme_counts[tname] += 1
+                        samples = theme_samples[tname]
+                        if len(samples) < 48:
+                            poet_seen = sum(1 for s in samples if s["p"] == poet_slug)
+                            if poet_seen < 2 and couplets:
+                                samples.append(
+                                    {
+                                        "p": poet_slug,
+                                        "id": poem["id"],
+                                        "t": poem.get("title", ""),
+                                        "b": couplets[0][0],
+                                    }
+                                )
+
+                    # Mosha'ereh indexing
+                    if form not in ("نثر", "شعر نو") and poet_slug not in PROSE_POETS:
+                        for b_i, (m1, m2) in enumerate(couplets):
+                            if not m1 or not m2 or len(m1) > 95 or len(m2) > 95:
+                                continue
+                            first_ch = moshaereh_first_letter(m1)
+                            last_ch = moshaereh_last_letter(m2)
+                            if first_ch:
+                                moshaereh_total_starts[first_ch] += 1
+                                if poet_mosh_start_seen[first_ch] < cap:
+                                    poet_mosh_start_seen[first_ch] += 1
+                                    moshaereh_starts[first_ch].append(
+                                        {"p": poet_slug, "id": poem["id"], "b": b_i, "m1": m1, "m2": m2}
+                                    )
+                            if last_ch:
+                                moshaereh_total_ends[last_ch] += 1
+                                if poet_mosh_end_seen[last_ch] < cap:
+                                    poet_mosh_end_seen[last_ch] += 1
+                                    moshaereh_ends[last_ch].append(
+                                        {"p": poet_slug, "id": poem["id"], "b": b_i, "m1": m1, "m2": m2}
+                                    )
+
+    # Remove stale global_index shards before writing new ones
+    for old_gi in search_dir.glob("global_index*.json"):
+        old_gi.unlink()
+
+    global_search_chunks = write_sharded_list(
+        global_search_entries,
+        search_dir,
+        "global_index",
+        wrapper_fn=lambda chunk, part, total: {
+            "part": part,
+            "total_parts": total,
+            "fields": ["id", "poet", "book", "file", "title", "first_couplet"],
+            "items": chunk,
+        },
+    )
+
+    # Write Mosha'ereh letter indexes
+    mosh_dir = OUTPUT_DATA_DIR / "moshaereh"
+    mosh_dir.mkdir(parents=True, exist_ok=True)
+    mosh_manifest: Dict[str, Any] = {}
+
+    for letter in sorted(PERSIAN_LETTERS):
+        starts = moshaereh_starts.get(letter, [])[:MAX_MOSHAEREH_PER_DIRECTION]
+        ends = moshaereh_ends.get(letter, [])[:MAX_MOSHAEREH_PER_DIRECTION]
+        if not starts and not ends:
+            continue
+        payload = {
+            "letter": letter,
+            "total_starts_with": moshaereh_total_starts[letter],
+            "total_ends_with": moshaereh_total_ends[letter],
+            "starts_with": starts,
+            "ends_with": ends,
+        }
+        encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        while len(encoded) > MAX_CHUNK_BYTES and (len(starts) > 100 or len(ends) > 100):
+            starts = starts[: int(len(starts) * 0.85)]
+            ends = ends[: int(len(ends) * 0.85)]
+            payload["starts_with"] = starts
+            payload["ends_with"] = ends
+            encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+        (mosh_dir / f"{letter}.json").write_bytes(encoded)
+        mosh_manifest[letter] = {
+            "file": f"moshaereh/{letter}.json",
+            "starts_indexed": len(starts),
+            "ends_indexed": len(ends),
+            "total_starts": moshaereh_total_starts[letter],
+            "total_ends": moshaereh_total_ends[letter],
+            "size_bytes": len(encoded),
+        }
+
+    # Write Themes Catalog
+    themes_payload = {
+        "themes": [
+            {
+                "id": t["id"],
+                "name": t["name"],
+                "poem_count": theme_counts[t["name"]],
+                "keywords": t["core"] + t["domain"][:10],
+                "samples": theme_samples[t["name"]],
+            }
+            for t in WEIGHTED_THEMES
+        ]
+    }
+    (OUTPUT_DATA_DIR / "themes.json").write_bytes(
+        json.dumps(themes_payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    )
+
+    # Write Updated Root Manifest
+    manifest_payload = {
+        "version": "1.0.0",
+        "stats": {
+            "poet_count": len(all_poets),
+            "poem_count": total_poems,
+            "couplet_count": total_couplets,
+            "radif_detected_count": total_radif_detected,
+            "meter_tagged_count": total_meter_tagged,
+            "forms": dict(form_counts),
+        },
+        "global_search_shards": [f"search/{cm['file']}" for cm in global_search_chunks],
+        "moshaereh_letters": mosh_manifest,
+        "poets": all_poets,
+    }
+    manifest_path.write_bytes(
+        json.dumps(manifest_payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    )
+
+    # Compute final footprint
+    total_bytes = sum(p.stat().st_size for p in OUTPUT_DATA_DIR.rglob("*.json"))
+    print("\n=== INCREMENTAL MERGE COMPLETE ===")
+    print(f"  Poets before -> after : {before_count} -> {len(all_poets)} (+{len(new_manifest_poets)})")
+    print(f"  Total poems           : {total_poems:,}")
+    print(f"  Total couplets        : {total_couplets:,}")
+    print(f"  Global search shards  : {len(global_search_chunks)}")
+    print(f"  public/data size      : {total_bytes / (1024 * 1024):.2f} MB")
+    print(f"  Skipped files ({len(skipped)}):")
+    for fn, reason in skipped:
+        print(f"    - {fn}: {reason}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Persian Poetry Corpus ETL & Incremental Merge Pipeline"
+    )
+    parser.add_argument(
+        "--merge-missing",
+        action="store_true",
+        help="Incrementally merge valid EPUBs from ./missing_epubs/ alongside existing poets in ./public/data/.",
+    )
+    parser.add_argument(
+        "--full-rebuild",
+        action="store_true",
+        help="Rebuild the entire corpus from scratch using ./raw_epubs/.",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=0,
+        help="Number of parallel worker processes for --merge-missing (0 = auto).",
+    )
+    args = parser.parse_args()
+
+    if args.full_rebuild:
+        build_corpus()
+    elif args.merge_missing or (not RAW_EPUBS_DIR.exists() and MISSING_EPUBS_DIR.exists()):
+        merge_missing_epubs(MISSING_EPUBS_DIR, workers=args.workers)
+    else:
+        build_corpus()
+
+
 if __name__ == "__main__":
-    build_corpus()
+    main()

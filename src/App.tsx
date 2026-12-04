@@ -137,7 +137,7 @@ export function App() {
       <header className="editorial-topbar">
         <div className="topbar-inner">
           <button type="button" className="brand-anchor" onClick={navigateHome}>
-            گنجینهٔ شعر پارسی
+            گنجینهٔ ادب پارسی
           </button>
 
           {!isReaderView && (
@@ -226,7 +226,7 @@ export function App() {
       {/* Main Route View */}
       {loading ? (
         <main className="editorial-state">
-          <h2>در حال گشودن گنجینهٔ شعر پارسی...</h2>
+          <h2>در حال گشودن گنجینهٔ ادب پارسی...</h2>
           <p>بارگذاری فهرست سخنوران و نمایه‌های ادبی</p>
         </main>
       ) : error || !manifest ? (

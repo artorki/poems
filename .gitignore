@@ -22,3 +22,6 @@ raw_epubs/
 # Logs
 npm-debug.log*
 *.log
+
+missing_epubs/
+missing_ganjoor_epubs.zip

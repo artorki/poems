@@ -73,7 +73,7 @@ export function EditorialHome({
     {
       id: 'poets',
       title: 'دفتر سخنوران',
-      desc: 'مرور آثار شاعران کهن و معاصر، فهرست کتاب‌ها و اشعار هر دیوان',
+      desc: 'مرور کارنامهٔ سخنوران کهن و معاصر، فهرست کتاب‌ها و آثار هر یک',
       meta: `${toPersianDigits(manifest.stats.poet_count)} سخنور`,
       accent: 'jade',
       icon: <BookOpen size={17} />,
@@ -81,8 +81,8 @@ export function EditorialHome({
     {
       id: 'search',
       title: 'جستجوی پیشرفته',
-      desc: 'جستجوی چندوجهی در ابیات، وزن عروضی، قافیه و ردیف و موضوع',
-      meta: `${toPersianDigits(manifest.stats.poem_count)} شعر`,
+      desc: 'جستجوی چندوجهی در متون و ابیات، وزن عروضی، قافیه و ردیف و موضوع',
+      meta: `${toPersianDigits(manifest.stats.poem_count)} اثر`,
       icon: <Search size={17} />,
     },
     {
@@ -101,7 +101,7 @@ export function EditorialHome({
     {
       id: 'discover',
       title: 'بیت اتفاقی و اطلس موضوعی',
-      desc: 'کشف تصادفی شعر و گشت‌وگذار در هشت قلمرو موضوعی ادب فارسی',
+      desc: 'کشف تصادفی آثار و گشت‌وگذار در هشت قلمرو موضوعی ادب فارسی',
       icon: <Compass size={17} />,
     },
     {
@@ -122,10 +122,10 @@ export function EditorialHome({
     <main className="editorial-home home-clean">
       {/* 1. Calm Site Title & Concise One-Line Description */}
       <header className="home-hero">
-        <h1 className="home-hero-title">گنجینهٔ شعر پارسی</h1>
+        <h1 className="home-hero-title">گنجینهٔ ادب پارسی</h1>
         <p className="home-hero-subtitle">
-          تالار مطالعهٔ آفلاین و ابزار پژوهش در {toPersianDigits(manifest.stats.poet_count)} دیوان،{' '}
-          {toPersianDigits(manifest.stats.poem_count)} شعر و{' '}
+          تالار مطالعهٔ آفلاین و ابزار پژوهش در میراث {toPersianDigits(manifest.stats.poet_count)} سخنور،{' '}
+          شامل {toPersianDigits(manifest.stats.poem_count)} اثر و{' '}
           {toPersianDigits(manifest.stats.couplet_count)} بیت از ادب فارسی.
         </p>
       </header>
@@ -177,7 +177,7 @@ export function EditorialHome({
         ) : (
           <div className="daily-verse-block">
             <p className="daily-hemistich" style={{ color: 'var(--ink-muted)' }}>
-              در حال گشودن دیوان برگزیدهٔ روز...
+              در حال گشودن بیت برگزیدهٔ روز...
             </p>
           </div>
         )}

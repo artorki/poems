@@ -54,7 +54,7 @@ export function TocDrawer({
           <div>
             <h2 className="drawer-title">فهرست {poet.name}</h2>
             <span style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>
-              {toPersianDigits(poet.books.length)} دفتر · {toPersianDigits(poet.poem_count)} شعر
+              {toPersianDigits(poet.books.length)} کتاب · {toPersianDigits(poet.poem_count)} اثر
             </span>
           </div>
           <button
@@ -70,7 +70,7 @@ export function TocDrawer({
         <div className="drawer-body">
           {/* Book / Section Switcher */}
           {poet.books.length > 1 && (
-            <div className="toc-book-tabs" aria-label="دفترها و بخش‌ها">
+            <div className="toc-book-tabs" aria-label="کتاب‌ها">
               {poet.books.map((book) => (
                 <button
                   key={book.slug}
@@ -96,14 +96,14 @@ export function TocDrawer({
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}
             placeholder={`جستجو در ${activeBook.title}...`}
-            aria-label="فیلتر اشعار این دفتر"
+            aria-label="فیلتر آثار این کتاب"
           />
 
           {/* Poem List */}
           <div className="toc-poem-list">
             {filteredPoems.length === 0 ? (
               <p style={{ color: 'var(--ink-muted)', fontSize: '0.86rem' }}>
-                شعری با این عبارت در این دفتر یافت نشد.
+                اثری با این عبارت در این کتاب یافت نشد.
               </p>
             ) : (
               filteredPoems.slice(0, 300).map((poem) => (
@@ -126,7 +126,7 @@ export function TocDrawer({
             )}
             {filteredPoems.length > 300 && (
               <p style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', paddingTop: '0.75rem' }}>
-                نمایش {toPersianDigits(300)} شعر نخست از {toPersianDigits(filteredPoems.length)} — برای یافتن دقیق‌تر از فیلتر بالا استفاده کنید.
+                نمایش {toPersianDigits(300)} اثر نخست از {toPersianDigits(filteredPoems.length)} — برای یافتن دقیق‌تر از فیلتر بالا استفاده کنید.
               </p>
             )}
           </div>

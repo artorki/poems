@@ -169,13 +169,13 @@ export function ContributionModal({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="ثبت مشارکت و پیشنهاد برای این شعر"
+      aria-label="ثبت مشارکت و پیشنهاد برای این اثر"
       onClick={onClose}
     >
       <div className="contrib-modal" onClick={(e) => e.stopPropagation()}>
         <header className="drawer-header">
           <div>
-            <h2 className="drawer-title">مشارکت و پیشنهاد برای شعر</h2>
+            <h2 className="drawer-title">مشارکت و پیشنهاد برای اثر</h2>
             <span style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-muted)' }}>
               {poetName} · {poem.title}
             </span>
@@ -228,7 +228,7 @@ export function ContributionModal({
               }}
             >
               <ImageIcon size={13} style={{ marginInlineEnd: '0.3rem', verticalAlign: '-2px' }} />
-              ارسال نسخه خطی
+              ارسال نسخهٔ خطی
             </button>
           </div>
 
@@ -268,7 +268,7 @@ export function ContributionModal({
                       value={scope}
                       onChange={(e) => setScope(e.target.value as CorrectionScope)}
                     >
-                      <option value="poem">کل شعر</option>
+                      <option value="poem">کل اثر</option>
                       <option value="couplet">بیت خاص</option>
                       <option value="word">واژهٔ خاص</option>
                     </select>

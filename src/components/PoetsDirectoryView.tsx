@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, ChevronLeft } from 'lucide-react';
-import type { CorpusManifest } from '../types/corpus';
+import type { CorpusManifest, PoetMeta } from '../types/corpus';
 import { includesPersianLoose, toPersianDigits } from '../utils/persian';
 
 interface PoetsDirectoryViewProps {
@@ -11,6 +11,7 @@ interface PoetsDirectoryViewProps {
 
 const ERA_GROUPS = [
   { id: 'all', label: 'همهٔ دوره‌ها' },
+  { id: 'featured', label: 'سخنوران شاخص' },
   { id: 'early', label: 'قرن ۴ تا ۶' },
   { id: 'iraqi', label: 'قرن ۷ تا ۹ (عراقی)' },
   { id: 'indian', label: 'قرن ۱۰ تا ۱۳ (هندی و بازگشت)' },
@@ -19,12 +20,22 @@ const ERA_GROUPS = [
 
 type EraGroupId = (typeof ERA_GROUPS)[number]['id'];
 
-function matchesEraGroup(era: string, group: EraGroupId): boolean {
+const FEATURED_POET_SLUGS = new Set([
+  'hafez',
+  'saadi',
+  'moulavi',
+  'ferdousi',
+  'khayyam',
+  'saeb',
+]);
+
+function matchesEraGroup(poet: PoetMeta, group: EraGroupId): boolean {
   if (group === 'all') return true;
-  if (group === 'early') return /قرن [۴۵۶]/.test(era);
-  if (group === 'iraqi') return /قرن [۷۸۹]/.test(era);
-  if (group === 'indian') return /قرن (۱۰|۱۱|۱۲|۱۳)/.test(era);
-  if (group === 'modern') return era.includes('۱۴') || era.includes('معاصر');
+  if (group === 'featured') return FEATURED_POET_SLUGS.has(poet.slug);
+  if (group === 'early') return /قرن [۴۵۶]/.test(poet.era);
+  if (group === 'iraqi') return /قرن [۷۸۹]/.test(poet.era);
+  if (group === 'indian') return /قرن (۱۰|۱۱|۱۲|۱۳)/.test(poet.era);
+  if (group === 'modern') return poet.era.includes('۱۴') || poet.era.includes('معاصر');
   return true;
 }
 
@@ -38,7 +49,7 @@ export function PoetsDirectoryView({
 
   const filteredPoets = useMemo(() => {
     return manifest.poets.filter((poet) => {
-      if (!matchesEraGroup(poet.era, eraGroup)) return false;
+      if (!matchesEraGroup(poet, eraGroup)) return false;
       if (!ledgerQuery.trim()) return true;
       return (
         includesPersianLoose(poet.name, ledgerQuery) ||
@@ -62,13 +73,13 @@ export function PoetsDirectoryView({
         <div>
           <div className="masthead-kicker">
             {toPersianDigits(manifest.stats.poet_count)} سخنور ·{' '}
-            {toPersianDigits(manifest.stats.poem_count)} شعر ·{' '}
+            {toPersianDigits(manifest.stats.poem_count)} اثر ·{' '}
             {toPersianDigits(manifest.stats.couplet_count)} بیت
           </div>
           <h1 className="studio-title">دفتر سخنوران</h1>
           <p className="studio-desc">
-            نام هر سخنور را برگزینید تا فهرست کتاب‌ها و دفترهای او گشوده شود؛ یا بر پایهٔ دورهٔ
-            ادبی و نام شاعر فیلتر کنید.
+            نام هر سخنور را برگزینید تا فهرست کتاب‌های او گشوده شود؛ یا بر پایهٔ دورهٔ
+            ادبی و نام سخنور فیلتر کنید.
           </p>
         </div>
 
@@ -78,8 +89,8 @@ export function PoetsDirectoryView({
             className="ledger-filter-input"
             value={ledgerQuery}
             onChange={(e) => setLedgerQuery(e.target.value)}
-            placeholder="فیلتر نام شاعر یا دوره..."
-            aria-label="فیلتر فهرست شاعران"
+            placeholder="فیلتر نام سخنور یا دوره..."
+            aria-label="فیلتر فهرست سخنوران"
           />
         </div>
       </header>
@@ -139,7 +150,7 @@ export function PoetsDirectoryView({
               <span className="ledger-era">{poet.era}</span>
               <span className="ledger-bio">{poet.bio_short}</span>
               <span className="ledger-counts">
-                {toPersianDigits(poet.books.length)} دفتر · {toPersianDigits(poet.poem_count)} شعر
+                {toPersianDigits(poet.books.length)} کتاب · {toPersianDigits(poet.poem_count)} اثر
               </span>
               <span className="ledger-arrow" aria-hidden="true">
                 <ArrowLeft size={15} />

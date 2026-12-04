@@ -129,7 +129,7 @@ export function PoemReader({
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'خطا در بارگذاری اشعار این دفتر');
+          setError(err instanceof Error ? err.message : 'خطا در بارگذاری آثار این کتاب');
           setLoading(false);
         }
       });
@@ -482,7 +482,7 @@ export function PoemReader({
             </div>
           ) : error ? (
             <div className="editorial-state">
-              <h2>خطا در بارگذاری دفتر</h2>
+              <h2>خطا در بارگذاری کتاب</h2>
               <p>{error}</p>
               <button type="button" className="editorial-btn editorial-btn-ruby" onClick={fetchBook}>
                 تلاش دوباره
@@ -490,7 +490,7 @@ export function PoemReader({
             </div>
           ) : poemNotFound ? (
             <div className="editorial-state">
-              <h2>شعر مورد نظر در این دفتر یافت نشد</h2>
+              <h2>اثر مورد نظر در این کتاب یافت نشد</h2>
               <p>شناسهٔ «{poemId}» در {activeBook?.title ?? poet.name} موجود نیست.</p>
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
                 {poems[0] && activeBook && (
@@ -499,7 +499,7 @@ export function PoemReader({
                     className="editorial-btn editorial-btn-ruby"
                     onClick={() => onNavigateToPoem(poet.slug, activeBook.slug, poems[0].id)}
                   >
-                    گشودن نخستین شعر دفتر
+                    گشودن نخستین اثر کتاب
                   </button>
                 )}
                 <button type="button" className="editorial-btn" onClick={onNavigateHome}>
@@ -509,7 +509,7 @@ export function PoemReader({
             </div>
           ) : !activePoem ? (
             <div className="editorial-state">
-              <h2>شعری در این دفتر یافت نشد</h2>
+              <h2>اثری در این کتاب یافت نشد</h2>
               <button type="button" className="editorial-btn" onClick={onNavigateHome}>
                 بازگشت به پیشخوان
               </button>
@@ -778,7 +778,7 @@ export function PoemReader({
                 </div>
               )}
 
-              <nav className="reader-footer-nav" aria-label="جابه‌جایی میان اشعار">
+              <nav className="reader-footer-nav" aria-label="جابه‌جایی میان آثار">
                 <button
                   type="button"
                   className="nav-poem-btn nav-poem-next"
@@ -787,7 +787,7 @@ export function PoemReader({
                 >
                   <ArrowRight size={15} />
                   <span className="nav-poem-label">
-                    {prevPoem ? prevPoem.title : 'آغاز دفتر'}
+                    {prevPoem ? prevPoem.title : 'آغاز کتاب'}
                   </span>
                 </button>
 
@@ -805,7 +805,7 @@ export function PoemReader({
                   onClick={() => nextPoem && goToPoem(nextPoem)}
                 >
                   <span className="nav-poem-label">
-                    {nextPoem ? nextPoem.title : 'پایان دفتر'}
+                    {nextPoem ? nextPoem.title : 'پایان کتاب'}
                   </span>
                   <ArrowLeft size={15} />
                 </button>
@@ -881,7 +881,7 @@ export function PoemReader({
             className="editorial-btn"
             disabled={!prevPoem}
             onClick={() => prevPoem && goToPoem(prevPoem)}
-            title="شعر قبلی (→)"
+            title="اثر قبلی (→)"
           >
             <ArrowRight size={14} />
           </button>
@@ -898,7 +898,7 @@ export function PoemReader({
             className="editorial-btn"
             disabled={!nextPoem}
             onClick={() => nextPoem && goToPoem(nextPoem)}
-            title="شعر بعدی (←)"
+            title="اثر بعدی (←)"
           >
             <ArrowLeft size={14} />
           </button>

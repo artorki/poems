@@ -15,7 +15,7 @@ interface SearchStudioProps {
 
 const TARGET_OPTIONS: Array<{ id: DeepSearchTarget; label: string }> = [
   { id: 'couplet', label: 'هم‌نشینی در یک بیت' },
-  { id: 'poem', label: 'هم‌نشینی در یک شعر' },
+  { id: 'poem', label: 'هم‌نشینی در یک اثر' },
   { id: 'phrase', label: 'عبارت دقیق ("...")' },
   { id: 'rhyme', label: 'قافیه و ردیف' },
 ];
@@ -222,7 +222,7 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
           <h1 className="studio-title">جستار و پژوهش در گنجینه</h1>
           <p className="studio-desc">
             جستجوی دقیق بدون حساسیت به اعراب، نیم‌فاصله و حروف عربی در{' '}
-            {toPersianDigits(manifest.stats.couplet_count)} بیت؛ با فیلتر شاعر، دفتر، قالب، وزن عروضی،
+            {toPersianDigits(manifest.stats.couplet_count)} بیت؛ با فیلتر سخنور، کتاب، قالب، وزن عروضی،
             موضوع و قافیه و ردیف.
           </p>
         </div>
@@ -277,14 +277,14 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
 
         <div className="search-facets-grid">
           <div className="facet-field">
-            <label htmlFor="facet-poet" className="facet-label">شاعر</label>
+            <label htmlFor="facet-poet" className="facet-label">سخنور</label>
             <select
               id="facet-poet"
               className="editorial-select"
               value={poetSlug}
               onChange={(e) => setPoetSlug(e.target.value)}
             >
-              <option value="">همهٔ شاعران ({toPersianDigits(manifest.poets.length)})</option>
+              <option value="">همهٔ سخنوران ({toPersianDigits(manifest.poets.length)})</option>
               {manifest.poets.map((p) => (
                 <option key={p.slug} value={p.slug}>
                   {p.name}
@@ -294,7 +294,7 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
           </div>
 
           <div className="facet-field">
-            <label htmlFor="facet-book" className="facet-label">دفتر / بخش</label>
+            <label htmlFor="facet-book" className="facet-label">کتاب</label>
             <select
               id="facet-book"
               className="editorial-select"
@@ -302,7 +302,7 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
               disabled={!selectedPoet}
               onChange={(e) => setBookSlug(e.target.value)}
             >
-              <option value="">همهٔ دفترها</option>
+              <option value="">همهٔ کتاب‌ها</option>
               {selectedPoet?.books.map((b) => (
                 <option key={b.slug} value={b.slug}>
                   {b.title}
@@ -312,7 +312,7 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
           </div>
 
           <div className="facet-field">
-            <label htmlFor="facet-form" className="facet-label">قالب شعری</label>
+            <label htmlFor="facet-form" className="facet-label">قالب ادبی</label>
             <select
               id="facet-form"
               className="editorial-select"
@@ -376,7 +376,7 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
               ? `در حال پیمایش پرونده‌ها (${toPersianDigits(progress.scanned)} از ${toPersianDigits(progress.total)})...`
               : `${toPersianDigits(hits.length)} نتیجه یافت شد`}
           </span>
-          {hits.length >= 80 && <span>نمایش ۸۰ نتیجهٔ نخست — برای دقت بیشتر فیلتر شاعر یا قالب بیفزایید.</span>}
+          {hits.length >= 80 && <span>نمایش ۸۰ نتیجهٔ نخست — برای دقت بیشتر فیلتر سخنور یا قالب بیفزایید.</span>}
         </div>
       )}
 
@@ -384,7 +384,7 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
       {hasSearched && !searching && hits.length === 0 ? (
         <div className="editorial-state">
           <h2>نتیجه‌ای با این مشخصات یافت نشد</h2>
-          <p>حالت جستجو را به «هم‌نشینی در یک شعر» تغییر دهید یا برخی فیلترها را آزاد کنید.</p>
+          <p>حالت جستجو را به «هم‌نشینی در یک اثر» تغییر دهید یا برخی فیلترها را آزاد کنید.</p>
         </div>
       ) : (
         <div ref={resultsRef}>

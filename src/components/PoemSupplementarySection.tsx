@@ -126,11 +126,11 @@ export function PoemSupplementarySection({
   }, [refreshToken, loadPublic]);
 
   return (
-    <section className="supplementary-section" aria-label="پیوندها و منابع تکمیلی شعر">
+    <section className="supplementary-section" aria-label="پیوندها و منابع تکمیلی اثر">
       <div className="supp-header">
         <h2 className="supp-heading">پیوندها و منابع تکمیلی</h2>
 
-        <div className="supp-tabs" role="tablist" aria-label="زیربخش‌های تکمیلی شعر">
+        <div className="supp-tabs" role="tablist" aria-label="زیربخش‌های تکمیلی اثر">
           <button
             type="button"
             role="tab"
@@ -140,7 +140,7 @@ export function PoemSupplementarySection({
             onClick={() => setActiveTab('similar')}
           >
             <Sparkles size={13} />
-            <span>اشعار مشابه ({toPersianDigits(similar.length)})</span>
+            <span>آثار مشابه ({toPersianDigits(similar.length)})</span>
           </button>
 
           <button
@@ -185,9 +185,9 @@ export function PoemSupplementarySection({
       {activeTab === 'similar' && (
         <div className="supp-panel">
           {loadingSimilar ? (
-            <p className="supp-muted">در حال یافتن نزدیک‌ترین اشعار بر پایهٔ وزن، قافیه و مضمون...</p>
+            <p className="supp-muted">در حال یافتن نزدیک‌ترین آثار بر پایهٔ وزن، قافیه و مضمون...</p>
           ) : similar.length === 0 ? (
-            <p className="supp-muted">شعر مشابهی با آستانهٔ امتیاز کافی در این دفتر یافت نشد.</p>
+            <p className="supp-muted">اثر مشابهی با آستانهٔ امتیاز کافی در این کتاب یافت نشد.</p>
           ) : (
             <div className="similar-list">
               {similar.map((item) => (
@@ -235,8 +235,8 @@ export function PoemSupplementarySection({
             <div className="supp-empty">
               <Music size={20} style={{ color: 'var(--ink-muted)' }} />
               <p>
-                هنوز قطعهٔ موسیقی تاییدشده‌ای برای این شعر ثبت نشده است. اگر تصنیف یا آوازی با این
-                شعر می‌شناسید، پیشنهاد دهید تا پس از تایید هوشمند برای همهٔ کاربران نمایش داده شود.
+                هنوز قطعهٔ موسیقی تاییدشده‌ای برای این اثر ثبت نشده است. اگر تصنیف یا آوازی با این
+                اثر می‌شناسید، پیشنهاد دهید تا پس از تایید هوشمند برای همهٔ کاربران نمایش داده شود.
               </p>
               <button
                 type="button"
@@ -300,8 +300,8 @@ export function PoemSupplementarySection({
             <div className="supp-empty">
               <ImageIcon size={20} style={{ color: 'var(--ink-muted)' }} />
               <p>
-                هنوز تصویر نسخهٔ خطی تاییدشده‌ای برای این شعر ثبت نشده است. می‌توانید پیوند معتبر
-                نسخهٔ خطی این شعر را برای بررسی و انتشار عمومی ارسال کنید.
+                هنوز تصویر نسخهٔ خطی تاییدشده‌ای برای این اثر ثبت نشده است. می‌توانید پیوند معتبر
+                نسخهٔ خطی این اثر را برای بررسی و انتشار عمومی ارسال کنید.
               </p>
               <button
                 type="button"
@@ -362,8 +362,8 @@ export function PoemSupplementarySection({
             <div className="supp-empty">
               <MessageSquarePlus size={20} style={{ color: 'var(--ink-muted)' }} />
               <p>
-                هنوز اصلاحیه یا نکتهٔ تحلیلی تاییدشده‌ای برای این شعر ثبت نشده است. می‌توانید برای کل
-                شعر، یک بیت خاص یا یک واژه پیشنهاد اصلاح معنی، عروض یا ضبط متن ارسال کنید.
+                هنوز اصلاحیه یا نکتهٔ تحلیلی تاییدشده‌ای برای این اثر ثبت نشده است. می‌توانید برای کل
+                اثر، یک بیت خاص یا یک واژه پیشنهاد اصلاح معنی، عروض یا ضبط متن ارسال کنید.
               </p>
               <button
                 type="button"
@@ -390,7 +390,7 @@ export function PoemSupplementarySection({
                             ? `واژهٔ «${c.word}»`
                             : c.scope === 'couplet' && c.coupletIndex !== undefined
                               ? `بیت ${toPersianDigits(c.coupletIndex + 1)}`
-                              : 'کل شعر'}
+                              : 'کل اثر'}
                         </span>
                         {c.authorName && (
                           <>

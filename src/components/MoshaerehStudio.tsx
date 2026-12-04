@@ -283,9 +283,9 @@ export function MoshaerehStudio({ manifest, onOpenPoem }: MoshaerehStudioProps) 
             style={{ width: '13rem' }}
             value={poetFilter}
             onChange={(e) => setPoetFilter(e.target.value)}
-            aria-label="فیلتر شاعر در مشاعره"
+            aria-label="فیلتر سخنور در مشاعره"
           >
-            <option value="">همهٔ شاعران</option>
+            <option value="">همهٔ سخنوران</option>
             {manifest.poets.map((p) => (
               <option key={p.slug} value={p.slug}>{p.name}</option>
             ))}
@@ -343,7 +343,7 @@ export function MoshaerehStudio({ manifest, onOpenPoem }: MoshaerehStudioProps) 
                         className="breadcrumb-link"
                         onClick={() => onOpenPoem(turn.poetSlug!, undefined, turn.poemId!, turn.coupletIndex)}
                       >
-                        مشاهدهٔ کامل شعر ←
+                        مطالعهٔ کامل شعر ←
                       </button>
                     )}
                   </div>
@@ -433,7 +433,7 @@ export function MoshaerehStudio({ manifest, onOpenPoem }: MoshaerehStudioProps) 
           ) : filteredEntries.length === 0 ? (
             <div className="editorial-state">
               <h2>بیتی با این ترکیب حروف یافت نشد</h2>
-              <p>فیلتر شاعر یا یکی از حروف آغازین/پایانی را تغییر دهید.</p>
+              <p>فیلتر سخنور یا یکی از حروف آغازین/پایانی را تغییر دهید.</p>
             </div>
           ) : (
             <div ref={matrixResultsRef}>

@@ -36,14 +36,14 @@ export function PoetBooksView({
           {poet.bio_short && <p className="studio-desc">{poet.bio_short}</p>}
         </div>
         <div style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-muted)', whiteSpace: 'nowrap' }}>
-          {toPersianDigits(poet.books.length)} دفتر · {toPersianDigits(poet.poem_count)} اثر ·{' '}
+          {toPersianDigits(poet.books.length)} کتاب · {toPersianDigits(poet.poem_count)} اثر ·{' '}
           {toPersianDigits(poet.couplet_count)} بیت
         </div>
       </header>
 
       <section aria-label={`فهرست آثار ${poet.name}`}>
         <h2 className="ledger-heading" style={{ marginBottom: '1rem' }}>
-          فهرست کتاب‌ها و دفترها
+          فهرست کتاب‌ها
         </h2>
 
         <div className="collection-list" role="list">

@@ -107,13 +107,13 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
           <div className="masthead-kicker">کشف تصادفی و نقشه‌برداری مضامین کلاسیک</div>
           <h1 className="studio-title">بیت اتفاقی و اطلس موضوعی</h1>
           <p className="studio-desc">
-            گشتی آزاد میان دیوان ۴۷ شاعر با انتخاب تصادفی شعر و بیت، یا کاوش موضوعی در هشت
+            گشتی آزاد میان آثار {toPersianDigits(manifest.stats.poet_count)} سخنور با انتخاب تصادفی اثر و بیت، یا کاوش موضوعی در هشت
             قلمرو اصلی ادب فارسی.
           </p>
         </div>
       </header>
 
-      <section className="random-stage" data-refreshing={refreshing} aria-label="شعر و بیت اتفاقی">
+      <section className="random-stage" data-refreshing={refreshing} aria-label="اثر و بیت اتفاقی">
         <div
           style={{
             display: 'flex',
@@ -131,9 +131,9 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
               style={{ width: '12rem' }}
               value={randomPoetScope}
               onChange={(e) => setRandomPoetScope(e.target.value)}
-              aria-label="دامنهٔ شاعر برای انتخاب تصادفی"
+              aria-label="دامنهٔ سخنور برای انتخاب تصادفی"
             >
-              <option value="">همهٔ شاعران</option>
+              <option value="">همهٔ سخنوران</option>
               {manifest.poets.map((p) => (
                 <option key={p.slug} value={p.slug}>{p.name}</option>
               ))}
@@ -183,7 +183,7 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
                   )
                 }
               >
-                <span>مطالعهٔ کامل شعر</span>
+                <span>مطالعهٔ کامل اثر</span>
                 <ArrowLeft size={14} />
               </button>
             </div>
@@ -193,7 +193,7 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
         )}
       </section>
 
-      <section aria-label="اطلس موضوعی شعر فارسی">
+      <section aria-label="اطلس موضوعی ادب فارسی">
         <div className="ledger-section-header">
           <h2 className="ledger-heading">اطلس موضوعی ادب فارسی</h2>
           <select
@@ -201,9 +201,9 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
             style={{ width: '13rem' }}
             value={atlasPoetFilter}
             onChange={(e) => setAtlasPoetFilter(e.target.value)}
-            aria-label="فیلتر شاعر در اطلس موضوعی"
+            aria-label="فیلتر سخنور در اطلس موضوعی"
           >
-            <option value="">همهٔ شاعران</option>
+            <option value="">همهٔ سخنوران</option>
             {manifest.poets.map((p) => (
               <option key={p.slug} value={p.slug}>{p.name}</option>
             ))}
@@ -232,7 +232,7 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
                     {t.name}
                   </strong>
                   <span style={{ fontSize: 'var(--text-xs)', color: 'var(--accent-jade)' }}>
-                    {toPersianDigits(t.poem_count)} شعر نمایه‌شده
+                    {toPersianDigits(t.poem_count)} اثر نمایه‌شده
                   </span>
                 </button>
               ))}
@@ -246,8 +246,8 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
 
                 {filteredSamples.length === 0 ? (
                   <div className="editorial-state">
-                    <h2>نمونه‌ای برای این شاعر در فهرست منتخب این موضوع نیست</h2>
-                    <p>فیلتر شاعر را روی «همهٔ شاعران» قرار دهید یا در بخش جستجو موضوع را فیلتر کنید.</p>
+                    <h2>نمونه‌ای برای این سخنور در فهرست منتخب این موضوع نیست</h2>
+                    <p>فیلتر سخنور را روی «همهٔ سخنوران» قرار دهید یا در بخش جستجو موضوع را فیلتر کنید.</p>
                   </div>
                 ) : (
                   filteredSamples.map((sample, idx) => (
@@ -264,7 +264,7 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
                           className="editorial-btn"
                           onClick={() => onOpenPoem(sample.p, undefined, sample.id, 0)}
                         >
-                          <span>مطالعهٔ شعر</span>
+                          <span>مطالعهٔ اثر</span>
                           <ArrowLeft size={13} />
                         </button>
                       </div>

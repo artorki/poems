@@ -42,7 +42,7 @@ export function BookPoemsView({
       })
       .catch((err: unknown) => {
         if (active) {
-          setError(err instanceof Error ? err.message : 'خطا در بارگذاری فهرست اشعار');
+          setError(err instanceof Error ? err.message : 'خطا در بارگذاری فهرست آثار');
           setLoading(false);
         }
       });
@@ -66,7 +66,7 @@ export function BookPoemsView({
     <main className="studio-page">
       <nav className="breadcrumb-trail" aria-label="مسیر" style={{ marginBottom: '1.25rem' }}>
         <button type="button" className="breadcrumb-link" onClick={onNavigateHome}>
-          پیشخوان ادبی
+          پیشخوان
         </button>
         <ChevronLeft size={14} aria-hidden="true" />
         <button
@@ -96,7 +96,7 @@ export function BookPoemsView({
               setVisibleCount(PAGE_SIZE);
             }}
             placeholder={`جستجو در ${book.title}...`}
-            aria-label="فیلتر فهرست اشعار این کتاب"
+            aria-label="فیلتر فهرست آثار این کتاب"
           />
         </div>
       </header>

@@ -253,8 +253,8 @@ export function KashkoolView({ onOpenPoem, onOpenShareCard }: KashkoolViewProps)
         <div className="editorial-state">
           <h2>کشکول شما هنوز خالی است</h2>
           <p>
-            هنگام مطالعهٔ هر شعر، روی هر بیت کلیک کنید و گزینهٔ «افزودن به کشکول» را بزنید تا
-            بیت همراه با یادداشت در دفتر شخصی شما ثبت شود.
+            هنگام مطالعهٔ هر اثر، روی هر بیت کلیک کنید و گزینهٔ «کشکول» را بزنید تا
+            بیت همراه با یادداشت در کشکول شخصی شما ثبت شود.
           </p>
         </div>
       ) : filtered.length === 0 ? (
@@ -304,7 +304,7 @@ export function KashkoolView({ onOpenPoem, onOpenShareCard }: KashkoolViewProps)
                       onOpenPoem(entry.poetSlug, entry.bookSlug || undefined, entry.poemId, entry.coupletIndex)
                     }
                   >
-                    <span>شعر کامل</span>
+                    <span>اثر کامل</span>
                     <ArrowLeft size={13} />
                   </button>
                   <button

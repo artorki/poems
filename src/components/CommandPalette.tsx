@@ -88,7 +88,7 @@ export function CommandPalette({ open, manifest, onClose, onSelect }: CommandPal
       poetSlug: p.slug,
       poetName: p.name,
       title: p.name,
-      subtitle: `${p.era} · ${toPersianDigits(p.poem_count)} شعر`,
+      subtitle: `${p.era} · ${toPersianDigits(p.poem_count)} اثر`,
     }));
   }, [manifest.poets, query]);
 
@@ -157,7 +157,7 @@ export function CommandPalette({ open, manifest, onClose, onSelect }: CommandPal
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="جستجوی سریع در گنجینه شعر فارسی"
+      aria-label="جستجوی سریع در گنجینهٔ ادب پارسی"
       onClick={onClose}
     >
       <div className="command-dialog" onClick={(e) => e.stopPropagation()}>
@@ -170,7 +170,7 @@ export function CommandPalette({ open, manifest, onClose, onSelect }: CommandPal
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="جستجوی شاعر، عنوان شعر یا مطلع بیت (مثلاً: حافظ، بشنو از نی، الا یا ایها الساقی)..."
+            placeholder="جستجوی سخنور، عنوان اثر یا مطلع بیت (مثلاً: حافظ، بشنو از نی، الا یا ایها الساقی)..."
             aria-label="عبارت جستجو"
           />
           <button
@@ -208,14 +208,14 @@ export function CommandPalette({ open, manifest, onClose, onSelect }: CommandPal
                   <span className="command-item-sub">{item.subtitle}</span>
                 </span>
                 <span className="command-tag">
-                  {item.kind === 'poet' ? 'شاعر' : item.poetName}
+                  {item.kind === 'poet' ? 'سخنور' : item.poetName}
                 </span>
               </button>
             ))
           )}
           {isSearchingPoems && (
             <div style={{ padding: '0.85rem 1rem', fontSize: '0.82rem', color: 'var(--accent-jade)' }}>
-              در حال جستجو در میان {toPersianDigits(manifest.stats.poem_count)} شعر...
+              در حال جستجو در میان {toPersianDigits(manifest.stats.poem_count)} اثر...
             </div>
           )}
         </div>
