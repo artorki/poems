@@ -4,7 +4,9 @@ import {
   Bookmark,
   BookOpen,
   Compass,
+  Feather,
   HelpCircle,
+  MessageCircle,
   MessageSquare,
   Search,
   Sparkles,
@@ -70,6 +72,22 @@ export function EditorialHome({
     accent?: 'ruby' | 'jade';
     icon: React.ReactNode;
   }> = [
+    {
+      id: 'for-you',
+      title: 'برای شما',
+      desc: 'چینش پیوسته و آفلاین ابیات برگزیده، هم‌راستا با ذائقهٔ مطالعهٔ شما همراه با کشف سخنوران تازه',
+      meta: 'شخصی‌سازی محلی',
+      accent: 'jade',
+      icon: <Feather size={17} />,
+    },
+    {
+      id: 'assistant',
+      title: 'دستیار شخصی',
+      desc: 'گفت‌وگوی چندنوبتی دربارهٔ شرح ابیات، آرایه‌ها، عروض، ویراستاری فارسی و طراحی پرسش متناسب با نقش شما',
+      meta: 'همراه ادبی',
+      accent: 'ruby',
+      icon: <MessageCircle size={17} />,
+    },
     {
       id: 'poets',
       title: 'دفتر سخنوران',

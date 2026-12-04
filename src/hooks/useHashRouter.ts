@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 
 export type AppSection =
   | 'poets'
+  | 'for-you'
+  | 'assistant'
   | 'search'
   | 'moshaereh'
   | 'fal'
@@ -12,6 +14,8 @@ export type AppSection =
 export type AppRoute =
   | { view: 'home' }
   | { view: 'poets' }
+  | { view: 'for-you' }
+  | { view: 'assistant' }
   | { view: 'guide' }
   | { view: 'poet-books'; poetSlug: string }
   | { view: 'book-poems'; poetSlug: string; bookSlug: string }
@@ -52,6 +56,8 @@ function parseHash(hash: string): AppRoute {
   const head = parts[0];
 
   if (head === 'poets') return { view: 'poets' };
+  if (head === 'for-you') return { view: 'for-you' };
+  if (head === 'assistant') return { view: 'assistant' };
   if (head === 'guide') return { view: 'guide' };
   if (head === 'search') return { view: 'search' };
   if (head === 'moshaereh') return { view: 'moshaereh' };

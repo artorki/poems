@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Menu, Moon, Search, SlidersHorizontal, Sun, X } from 'lucide-react';
+import { AssistantView } from './components/AssistantView';
 import { BookPoemsView } from './components/BookPoemsView';
 import { CommandPalette } from './components/CommandPalette';
 import { DiscoveryAtlas } from './components/DiscoveryAtlas';
 import { EditorialHome } from './components/EditorialHome';
 import { FalHafezStudio } from './components/FalHafezStudio';
 import { FeaturesGuideView } from './components/FeaturesGuideView';
+import { ForYouFeed } from './components/ForYouFeed';
 import { KashkoolView } from './components/KashkoolView';
 import { MoshaerehStudio } from './components/MoshaerehStudio';
 import { PoemReader } from './components/PoemReader';
@@ -16,8 +18,10 @@ import { ShareCardModal } from './components/ShareCardModal';
 import { TypographyDrawer } from './components/TypographyDrawer';
 import { useHashRouter } from './hooks/useHashRouter';
 import { useReaderSettings } from './hooks/useReaderSettings';
+import type { AssistantPoemContext } from './services/assistantService';
 import { loadManifest } from './services/corpusService';
 import type { CorpusManifest, SearchResultItem, ShareCardSubject } from './types/corpus';
+import type { ForYouCardItem } from './utils/forYouEngine';
 
 export function App() {
   const {
@@ -39,6 +43,8 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [typoOpen, setTypoOpen] = useState(false);
   const [shareSubject, setShareSubject] = useState<ShareCardSubject | null>(null);
+  const [assistantContext, setAssistantContext] = useState<AssistantPoemContext | null>(null);
+  const [assistantLaunchKey, setAssistantLaunchKey] = useState(0);
 
   const fetchManifest = useCallback(() => {
     setLoading(true);
@@ -123,6 +129,42 @@ export function App() {
     [navigateToPoet, navigateToPoem],
   );
 
+  const openAssistantWithContext = useCallback(
+    (ctx: AssistantPoemContext) => {
+      setAssistantContext(ctx);
+      setAssistantLaunchKey((prev) => prev + 1);
+      navigateSection('assistant');
+    },
+    [navigateSection],
+  );
+
+  const handleAskAssistantFromForYou = useCallback(
+    (card: ForYouCardItem) => {
+      const primary = card.couplets[0];
+      const selectedCouplet = primary
+        ? primary[1]
+          ? `${primary[0]}\n${primary[1]}`
+          : primary[0]
+        : undefined;
+      const excerptText = card.couplets
+        .map(([a, b]) => (b ? `${a}\n${b}` : a))
+        .join('\n\n');
+
+      openAssistantWithContext({
+        poetSlug: card.poetSlug,
+        poetName: card.poetName,
+        bookSlug: card.bookSlug,
+        bookTitle: card.bookTitle,
+        poemId: card.poemId,
+        poemTitle: card.poemTitle,
+        coupletIndex: card.coupletIndex,
+        selectedCouplet,
+        text: excerptText,
+      });
+    },
+    [openAssistantWithContext],
+  );
+
   useEffect(() => {
     if (route.view !== 'reader' && settings.zenMode) {
       updateSettings({ zenMode: false });
@@ -130,9 +172,14 @@ export function App() {
   }, [route.view, settings.zenMode, updateSettings]);
 
   const isReaderView = route.view === 'reader';
+  const isForYouView = route.view === 'for-you';
 
   return (
-    <div className={`app-shell${settings.zenMode ? ' zen-active' : ''}`}>
+    <div
+      className={`app-shell${settings.zenMode ? ' zen-active' : ''}${
+        isForYouView ? ' app-shell-foryou' : ''
+      }`}
+    >
       {/* Clean Editorial Topbar */}
       <header className="editorial-topbar">
         <div className="topbar-inner">
@@ -149,6 +196,22 @@ export function App() {
                 onClick={navigateHome}
               >
                 پیشخوان
+              </button>
+              <button
+                type="button"
+                className="nav-tab-btn"
+                data-active={route.view === 'for-you'}
+                onClick={() => navigateSection('for-you')}
+              >
+                برای شما
+              </button>
+              <button
+                type="button"
+                className="nav-tab-btn"
+                data-active={route.view === 'assistant'}
+                onClick={() => navigateSection('assistant')}
+              >
+                دستیار شخصی
               </button>
               <button
                 type="button"
@@ -250,6 +313,22 @@ export function App() {
           onNavigateHome={navigateHome}
           onOpenPoetBooks={navigateToPoet}
         />
+      ) : route.view === 'for-you' ? (
+        <ForYouFeed
+          manifest={manifest}
+          onOpenPoem={navigateToPoem}
+          onOpenShareCard={setShareSubject}
+          onAskAssistant={handleAskAssistantFromForYou}
+        />
+      ) : route.view === 'assistant' ? (
+        <AssistantView
+          manifest={manifest}
+          initialContext={assistantContext}
+          contextLaunchKey={assistantLaunchKey}
+          onDismissContext={() => setAssistantContext(null)}
+          onOpenPoem={navigateToPoem}
+          onOpenSettings={() => setTypoOpen(true)}
+        />
       ) : route.view === 'guide' ? (
         <FeaturesGuideView
           manifest={manifest}
@@ -295,6 +374,7 @@ export function App() {
           onNavigateToPoem={navigateToPoem}
           onToggleZen={toggleZenMode}
           onOpenShareCard={setShareSubject}
+          onAskAssistant={openAssistantWithContext}
         />
       ) : (
         <main className="editorial-state">
@@ -307,9 +387,11 @@ export function App() {
       )}
 
       {/* Subtle Site Footer */}
-      <footer className="site-footer">
-        طراحی و توسعه توسط امینرضا ترکی
-      </footer>
+      {!isForYouView && (
+        <footer className="site-footer">
+          توسعه‌دهنده: امین‌رضا ترکی
+        </footer>
+      )}
 
       {/* Unified Menu Drawer */}
       {menuOpen && (
@@ -347,6 +429,28 @@ export function App() {
                   }}
                 >
                   <span>پیشخوان</span>
+                </button>
+                <button
+                  type="button"
+                  className="menu-nav-item"
+                  data-active={route.view === 'for-you'}
+                  onClick={() => {
+                    navigateSection('for-you');
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span>برای شما</span>
+                </button>
+                <button
+                  type="button"
+                  className="menu-nav-item"
+                  data-active={route.view === 'assistant'}
+                  onClick={() => {
+                    navigateSection('assistant');
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span>دستیار شخصی ادب پارسی</span>
                 </button>
                 <button
                   type="button"

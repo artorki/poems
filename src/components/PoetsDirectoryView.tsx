@@ -115,10 +115,10 @@ export function PoetsDirectoryView({
         <div className="ledger-row ledger-row-head" aria-hidden="true">
           <span>ردیف</span>
           <span>نام سخنور</span>
-          <span>دورهٔ ادبی</span>
-          <span>معرفی کوتاه</span>
-          <span style={{ textAlign: 'end' }}>شمارگان اثر</span>
-          <span />
+          <span className="ledger-era">دورهٔ ادبی</span>
+          <span className="ledger-bio">معرفی کوتاه</span>
+          <span className="ledger-counts">شمارگان اثر</span>
+          <span className="ledger-arrow" />
         </div>
 
         {filteredPoets.length === 0 ? (

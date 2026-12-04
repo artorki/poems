@@ -368,6 +368,14 @@
   border-bottom: 1px solid var(--border-strong);
 }
 
+.ledger-row-head .ledger-era,
+.ledger-row-head .ledger-bio,
+.ledger-row-head .ledger-counts {
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+}
+
 .ledger-row-item:hover {
   background-color: var(--bg-elevated);
   border-bottom-color: var(--accent-jade);

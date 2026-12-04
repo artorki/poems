@@ -57,6 +57,7 @@ export function setGasEndpoint(url: string): void {
     } else {
       window.localStorage.removeItem(GAS_STORAGE_KEY);
     }
+    window.dispatchEvent(new Event('gas-endpoint-updated'));
   } catch {
     // ignore
   }

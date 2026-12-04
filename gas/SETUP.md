@@ -16,7 +16,7 @@ The Persian Poetry Web Application works **100% offline** using the bundled loca
 2. Scroll to **Script Properties** and click **Add script property**:
    - **Property:** `GEMINI_API_KEY`
    - **Value:** Your Gemini API key (never committed to Git or exposed in frontend code).
-3. *(Optional)* Add `GEMINI_MODEL` if you want to override the default `gemini-2.0-flash`.
+3. *(Optional)* Add `GEMINI_MODEL` if you want to prioritize a custom model before the default fallback chain (`gemini-4-hydrogen` → `gemini-3.8-flash`). By default, `Code.gs` tries `gemini-4-hydrogen` first and automatically falls back to `gemini-3.8-flash` on HTTP `429`, `5xx`, timeout, or model-unavailable errors (if `GEMINI_MODEL` is set, it tries that first, then `gemini-4-hydrogen`, then `gemini-3.8-flash`).
 
 ## Step 4: Deploy as a Web App
 1. Click **Deploy → New deployment**.
@@ -44,3 +44,10 @@ When users submit a correction (`correction`), song (`song`), or manuscript (`ma
    - `approved` (confidence >= 0.7): stored in `Community_Contributions` with status `approved` and immediately visible to **all users**.
    - `rejected`: stored with status `rejected` and reason returned to the submitter.
 3. If `GEMINI_API_KEY` is not set yet, submissions are safely stored as `pending` so you can review and change the `status` column to `approved` manually in Google Sheets at any time.
+
+## Personal Literary Assistant (`assistant_chat`)
+`Code.gs` also provides `action: "assistant_chat"` via `doPost` for conversational Persian poetry assistance:
+- **Request body:** `{ action: "assistant_chat", clientId, message, history: [{ role: "user" | "model", text }], userProfile: { role, depth, customNote }, poemContext?: { poetName, bookTitle, poemTitle, text, selectedCouplet? }, tasteSummary?: string }`
+- **Response:** `{ ok: true, reply, modelUsed }` (never exposes `GEMINI_API_KEY`).
+- **Rate limiting:** Uses `CacheService.getScriptCache()` to enforce up to **15 requests per 10 minutes** per `clientId`, returning a polite Persian rate-limit notice if exceeded.
+- **Model fallback:** Uses the same `gemini-4-hydrogen` → `gemini-3.8-flash` (with optional `GEMINI_MODEL` priority) fallback helper as all linguistic and moderation endpoints.

@@ -9,11 +9,13 @@ import {
   Copy,
   Image as ImageIcon,
   Maximize2,
+  MessageCircle,
   MessageSquarePlus,
   Minimize2,
 } from 'lucide-react';
 import { buildPoemDeepLink } from '../hooks/useHashRouter';
 import { useSingleLineSheetFit } from '../hooks/useSingleLineSheetFit';
+import type { AssistantPoemContext } from '../services/assistantService';
 import { findBookForPoemId, loadBookPoems } from '../services/corpusService';
 import {
   deleteKashkoolEntry,
@@ -22,6 +24,7 @@ import {
   saveKashkoolEntry,
 } from '../services/kashkoolDb';
 import { analyzeCouplet, lookupWordMeaning } from '../services/linguisticService';
+import { recordReadSignal, recordStrongSignal } from '../services/readingTasteService';
 import type {
   BookMeta,
   CorpusManifest,
@@ -48,6 +51,7 @@ interface PoemReaderProps {
   onNavigateToPoem: (poetSlug: string, bookSlug: string, poemId: string, coupletIndex?: number) => void;
   onToggleZen: () => void;
   onOpenShareCard: (subject: ShareCardSubject) => void;
+  onAskAssistant?: (context: AssistantPoemContext) => void;
 }
 
 export function PoemReader({
@@ -63,6 +67,7 @@ export function PoemReader({
   onNavigateToPoem,
   onToggleZen,
   onOpenShareCard,
+  onAskAssistant,
 }: PoemReaderProps) {
   const [resolvedBookSlug, setResolvedBookSlug] = useState<string | undefined>(bookSlug);
   const [resolvingBook, setResolvingBook] = useState<boolean>(!bookSlug && Boolean(poemId));
@@ -169,6 +174,37 @@ export function PoemReader({
     setMarginalia({ kind: 'closed' });
     setActiveWordKey(null);
   }, [activePoem?.id]);
+
+  useEffect(() => {
+    if (resolvingBook || loading || !activePoem || activePoem.id !== poemId) {
+      return;
+    }
+    const startedAt = Date.now();
+    let recorded = false;
+    const payload = {
+      poetSlug: poet.slug,
+      poetName: poet.name,
+      poemId: activePoem.id,
+      form: activePoem.form,
+      meterName: activePoem.meter_hint?.meter_name ?? null,
+      themes: activePoem.themes,
+    };
+
+    const timer = window.setTimeout(() => {
+      if (recorded) return;
+      recorded = true;
+      recordReadSignal({ ...payload, dwellMs: Date.now() - startedAt });
+    }, 3500);
+
+    return () => {
+      window.clearTimeout(timer);
+      const elapsed = Date.now() - startedAt;
+      if (!recorded && elapsed >= 1500) {
+        recorded = true;
+        recordReadSignal({ ...payload, dwellMs: elapsed });
+      }
+    };
+  }, [resolvingBook, loading, activePoem, poemId, poet.slug, poet.name]);
 
   useEffect(() => {
     if (
@@ -322,6 +358,17 @@ export function PoemReader({
       await navigator.clipboard.writeText(formatted);
       setCopiedIdx(idx);
       window.setTimeout(() => setCopiedIdx(null), 1800);
+      recordStrongSignal(
+        {
+          poetSlug: poet.slug,
+          poetName: poet.name,
+          poemId: activePoem.id,
+          form: activePoem.form,
+          meterName: activePoem.meter_hint?.meter_name ?? null,
+          themes: activePoem.themes,
+        },
+        'copy',
+      );
     } catch {
       // ignore
     }
@@ -353,7 +400,64 @@ export function PoemReader({
         createdAt: Date.now(),
       });
       setSavedIds((prev) => new Set(prev).add(entryId));
+      recordStrongSignal(
+        {
+          poetSlug: poet.slug,
+          poetName: poet.name,
+          poemId: activePoem.id,
+          form: activePoem.form,
+          meterName: activePoem.meter_hint?.meter_name ?? null,
+          themes: activePoem.themes,
+        },
+        'kashkool',
+      );
     }
+  };
+
+  const handleOpenShareCardWithSignal = (idx: number, m1: string, m2: string) => {
+    if (!activePoem) return;
+    recordStrongSignal(
+      {
+        poetSlug: poet.slug,
+        poetName: poet.name,
+        poemId: activePoem.id,
+        form: activePoem.form,
+        meterName: activePoem.meter_hint?.meter_name ?? null,
+        themes: activePoem.themes,
+      },
+      'share',
+    );
+    onOpenShareCard({
+      poetSlug: poet.slug,
+      poetName: poet.name,
+      bookSlug: activeBook?.slug ?? '',
+      poemId: activePoem.id,
+      poemTitle: activePoem.title,
+      coupletIndex: idx,
+      m1,
+      m2,
+    });
+  };
+
+  const handleAskAssistant = (coupletIdx?: number, m1?: string, m2?: string) => {
+    if (!activePoem || !onAskAssistant) return;
+    const selectedCouplet =
+      m1 !== undefined ? (m2 ? `${m1}\n${m2}` : m1) : undefined;
+    const fullText = activePoem.couplets
+      .map(([a, b]) => (b ? `${a}\n${b}` : a))
+      .join('\n\n');
+
+    onAskAssistant({
+      poetSlug: poet.slug,
+      poetName: poet.name,
+      bookSlug: activeBook?.slug,
+      bookTitle: activeBook?.title,
+      poemId: activePoem.id,
+      poemTitle: activePoem.title,
+      coupletIndex: coupletIdx,
+      selectedCouplet,
+      text: fullText,
+    });
   };
 
   const isFreeVerseOrProse = activePoem
@@ -629,22 +733,22 @@ export function PoemReader({
                             <button
                               type="button"
                               className="editorial-btn"
-                              onClick={() =>
-                                onOpenShareCard({
-                                  poetSlug: poet.slug,
-                                  poetName: poet.name,
-                                  bookSlug: activeBook?.slug ?? '',
-                                  poemId: activePoem.id,
-                                  poemTitle: activePoem.title,
-                                  coupletIndex: idx,
-                                  m1,
-                                  m2,
-                                })
-                              }
+                              onClick={() => handleOpenShareCardWithSignal(idx, m1, m2)}
                             >
                               <ImageIcon size={13} />
                               <span>کارت شعر</span>
                             </button>
+
+                            {onAskAssistant && (
+                              <button
+                                type="button"
+                                className="editorial-btn"
+                                onClick={() => handleAskAssistant(idx, m1, m2)}
+                              >
+                                <MessageCircle size={13} />
+                                <span>گفت‌وگو با دستیار</span>
+                              </button>
+                            )}
 
                             <button
                               type="button"
@@ -739,22 +843,22 @@ export function PoemReader({
                             <button
                               type="button"
                               className="editorial-btn"
-                              onClick={() =>
-                                onOpenShareCard({
-                                  poetSlug: poet.slug,
-                                  poetName: poet.name,
-                                  bookSlug: activeBook?.slug ?? '',
-                                  poemId: activePoem.id,
-                                  poemTitle: activePoem.title,
-                                  coupletIndex: idx,
-                                  m1,
-                                  m2,
-                                })
-                              }
+                              onClick={() => handleOpenShareCardWithSignal(idx, m1, m2)}
                             >
                               <ImageIcon size={13} />
                               <span>کارت شعر</span>
                             </button>
+
+                            {onAskAssistant && (
+                              <button
+                                type="button"
+                                className="editorial-btn"
+                                onClick={() => handleAskAssistant(idx, m1, m2)}
+                              >
+                                <MessageCircle size={13} />
+                                <span>گفت‌وگو با دستیار</span>
+                              </button>
+                            )}
 
                             <button
                               type="button"
@@ -810,6 +914,19 @@ export function PoemReader({
                   <ArrowLeft size={15} />
                 </button>
               </nav>
+
+              {onAskAssistant && !settings.zenMode && (
+                <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.5rem' }}>
+                  <button
+                    type="button"
+                    className="editorial-btn"
+                    onClick={() => handleAskAssistant()}
+                  >
+                    <MessageCircle size={14} />
+                    <span>گفت‌وگو با دستیار</span>
+                  </button>
+                </div>
+              )}
 
               {activeBook && (
                 <PoemSupplementarySection

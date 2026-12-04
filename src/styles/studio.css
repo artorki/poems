@@ -7,6 +7,12 @@
   display: flex;
   align-items: center;
   gap: 0.2rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.topbar-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .nav-tab-btn {
