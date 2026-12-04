@@ -200,10 +200,10 @@ export function App() {
               <button
                 type="button"
                 className="nav-tab-btn"
-                data-active={route.view === 'for-you'}
-                onClick={() => navigateSection('for-you')}
+                data-active={route.view === 'search'}
+                onClick={() => navigateSection('search')}
               >
-                برای شما
+                جستجو
               </button>
               <button
                 type="button"
@@ -216,26 +216,18 @@ export function App() {
               <button
                 type="button"
                 className="nav-tab-btn"
-                data-active={route.view === 'poets' || route.view === 'poet-books' || route.view === 'book-poems'}
-                onClick={() => navigateSection('poets')}
+                data-active={route.view === 'kashkool'}
+                onClick={() => navigateSection('kashkool')}
               >
-                دفتر سخنوران
+                کشکول
               </button>
               <button
                 type="button"
                 className="nav-tab-btn"
-                data-active={route.view === 'search'}
-                onClick={() => navigateSection('search')}
+                data-active={route.view === 'for-you'}
+                onClick={() => navigateSection('for-you')}
               >
-                جستجو
-              </button>
-              <button
-                type="button"
-                className="nav-tab-btn"
-                data-active={route.view === 'moshaereh'}
-                onClick={() => navigateSection('moshaereh')}
-              >
-                مشاعره
+                برای شما
               </button>
               <button
                 type="button"
@@ -248,18 +240,26 @@ export function App() {
               <button
                 type="button"
                 className="nav-tab-btn"
-                data-active={route.view === 'discover'}
-                onClick={() => navigateSection('discover')}
+                data-active={route.view === 'moshaereh'}
+                onClick={() => navigateSection('moshaereh')}
               >
-                اطلس و اتفاقی
+                مشاعره
               </button>
               <button
                 type="button"
                 className="nav-tab-btn"
-                data-active={route.view === 'kashkool'}
-                onClick={() => navigateSection('kashkool')}
+                data-active={route.view === 'poets' || route.view === 'poet-books' || route.view === 'book-poems'}
+                onClick={() => navigateSection('poets')}
               >
-                کشکول
+                دفتر سخنوران
+              </button>
+              <button
+                type="button"
+                className="nav-tab-btn"
+                data-active={route.view === 'discover'}
+                onClick={() => navigateSection('discover')}
+              >
+                اطلس و اتفاقی
               </button>
               <button
                 type="button"

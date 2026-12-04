@@ -873,6 +873,12 @@
   color: var(--ink-secondary);
 }
 
+@media (min-width: 721px) {
+  .home-dir-item[data-span='full'] {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 720px) {
   .home-daily-card {
     padding: 1.25rem 1rem;

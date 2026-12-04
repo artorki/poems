@@ -70,8 +70,37 @@ export function EditorialHome({
     desc: string;
     meta?: string;
     accent?: 'ruby' | 'jade';
+    span?: 'full';
     icon: React.ReactNode;
   }> = [
+    {
+      id: 'poets',
+      title: 'دفتر سخنوران',
+      desc: 'مرور کارنامهٔ سخنوران کهن و معاصر، فهرست کتاب‌ها و آثار هر یک',
+      meta: `${toPersianDigits(manifest.stats.poet_count)} سخنور`,
+      accent: 'jade',
+      span: 'full',
+      icon: <BookOpen size={17} />,
+    },
+    {
+      id: 'discover',
+      title: 'بیت اتفاقی و اطلس موضوعی',
+      desc: 'کشف تصادفی آثار و گشت‌وگذار در هشت قلمرو موضوعی ادب فارسی',
+      icon: <Compass size={17} />,
+    },
+    {
+      id: 'fal',
+      title: 'تفأل به دیوان حافظ',
+      desc: 'لحظهٔ نیت، مهر تفأل، نمایش شاهد غزل و شرح و تعبیر فال',
+      accent: 'ruby',
+      icon: <Sparkles size={17} />,
+    },
+    {
+      id: 'moshaereh',
+      title: 'تالار مشاعره',
+      desc: 'جدول ۳۲ حرفی آغازین و پایانی ابیات به همراه تمرین زندهٔ مشاعره',
+      icon: <MessageSquare size={17} />,
+    },
     {
       id: 'for-you',
       title: 'برای شما',
@@ -89,12 +118,10 @@ export function EditorialHome({
       icon: <MessageCircle size={17} />,
     },
     {
-      id: 'poets',
-      title: 'دفتر سخنوران',
-      desc: 'مرور کارنامهٔ سخنوران کهن و معاصر، فهرست کتاب‌ها و آثار هر یک',
-      meta: `${toPersianDigits(manifest.stats.poet_count)} سخنور`,
-      accent: 'jade',
-      icon: <BookOpen size={17} />,
+      id: 'kashkool',
+      title: 'کشکول شخصی',
+      desc: 'ابیات برگزیده، یادداشت‌ها، برچسب‌ها و پشتیبان‌گیری آفلاین',
+      icon: <Bookmark size={17} />,
     },
     {
       id: 'search',
@@ -102,31 +129,6 @@ export function EditorialHome({
       desc: 'جستجوی چندوجهی در متون و ابیات، وزن عروضی، قافیه و ردیف و موضوع',
       meta: `${toPersianDigits(manifest.stats.poem_count)} اثر`,
       icon: <Search size={17} />,
-    },
-    {
-      id: 'moshaereh',
-      title: 'تالار مشاعره',
-      desc: 'جدول ۳۲ حرفی آغازین و پایانی ابیات به همراه تمرین زندهٔ مشاعره',
-      icon: <MessageSquare size={17} />,
-    },
-    {
-      id: 'fal',
-      title: 'تفأل به دیوان حافظ',
-      desc: 'لحظهٔ نیت، مهر تفأل، نمایش شاهد غزل و شرح و تعبیر فال',
-      accent: 'ruby',
-      icon: <Sparkles size={17} />,
-    },
-    {
-      id: 'discover',
-      title: 'بیت اتفاقی و اطلس موضوعی',
-      desc: 'کشف تصادفی آثار و گشت‌وگذار در هشت قلمرو موضوعی ادب فارسی',
-      icon: <Compass size={17} />,
-    },
-    {
-      id: 'kashkool',
-      title: 'کشکول شخصی',
-      desc: 'ابیات برگزیده، یادداشت‌ها، برچسب‌ها و پشتیبان‌گیری آفلاین',
-      icon: <Bookmark size={17} />,
     },
     {
       id: 'guide',
@@ -210,6 +212,7 @@ export function EditorialHome({
               type="button"
               className="home-dir-item"
               data-accent={item.accent}
+              data-span={item.span}
               onClick={() => onNavigateSection(item.id)}
             >
               <div className="home-dir-top">
