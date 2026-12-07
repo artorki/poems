@@ -40,6 +40,7 @@ function loadSavedSettings(): ReaderSettings {
     const parsed = JSON.parse(raw) as Omit<Partial<ReaderSettings>, 'fontPreset'> & {
       fontPreset?: string;
     };
+    if (!parsed || typeof parsed !== 'object') return DEFAULT_SETTINGS;
     const fontSize =
       typeof parsed.fontSize === 'number' && Number.isFinite(parsed.fontSize)
         ? Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, parsed.fontSize))

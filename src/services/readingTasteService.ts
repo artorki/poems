@@ -119,6 +119,7 @@ function loadProfile(): ReadingTasteProfile {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return createEmptyProfile();
     const parsed = JSON.parse(raw) as Partial<ReadingTasteProfile>;
+    if (!parsed || typeof parsed !== 'object') return createEmptyProfile();
     return {
       version: 1,
       updatedAt:

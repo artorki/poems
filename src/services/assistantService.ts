@@ -134,6 +134,7 @@ export function getAssistantProfile(): AssistantUserProfile {
     const raw = window.localStorage.getItem(PROFILE_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_ASSISTANT_PROFILE };
     const parsed = JSON.parse(raw) as Partial<AssistantUserProfile>;
+    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_ASSISTANT_PROFILE };
     return {
       role: isValidRole(parsed.role) ? parsed.role : DEFAULT_ASSISTANT_PROFILE.role,
       depth: isValidDepth(parsed.depth) ? parsed.depth : DEFAULT_ASSISTANT_PROFILE.depth,
