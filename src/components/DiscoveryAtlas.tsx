@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Shuffle } from 'lucide-react';
-import { useSingleLineSheetFit } from '../hooks/useSingleLineSheetFit';
 import { loadRandomDiscovery, loadThemesCatalog } from '../services/corpusService';
 import type {
   BookMeta,
@@ -33,17 +32,6 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
   const [activeThemeId, setActiveThemeId] = useState<string>('');
   const [atlasPoetFilter, setAtlasPoetFilter] = useState<string>('');
   const [themesError, setThemesError] = useState<string | null>(null);
-  const dailyBlockRef = useRef<HTMLDivElement | null>(null);
-
-  useSingleLineSheetFit(
-    dailyBlockRef,
-    {
-      selector: '.daily-hemistich:not(.hemistich-prose)',
-      mode: 'sheet',
-      safetyPx: 8,
-    },
-    [randomPick?.poem.id, randomPick?.coupletIndex],
-  );
 
   const poetNameMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -152,7 +140,7 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
 
         {randomPick ? (
           <>
-            <div ref={dailyBlockRef} className="daily-verse-block">
+            <div className="daily-verse-block">
               <p className={`daily-hemistich${isProseLikeHemistich(randomPick.couplet[0]) ? ' hemistich-prose' : ''}`}>
                 {randomPick.couplet[0]}
               </p>
@@ -268,7 +256,7 @@ export function DiscoveryAtlas({ manifest, onOpenPoem }: DiscoveryAtlasProps) {
                           <ArrowLeft size={13} />
                         </button>
                       </div>
-                      <div style={{ fontFamily: 'var(--font-poetry)', fontWeight: 'var(--reader-font-weight)', fontSize: 'var(--reader-font-size)', lineHeight: 'var(--reader-line-height)', textAlign: 'center' }}>
+                      <div className="daily-hemistich hemistich-prose" style={{ textAlign: 'center' }}>
                         {sample.b}
                       </div>
                     </article>

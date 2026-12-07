@@ -178,10 +178,11 @@
   align-items: center;
   justify-items: center;
   text-align: center;
-  font-family: var(--font-poetry);
+  font-family: var(--reader-font);
   font-weight: var(--reader-font-weight);
-  font-size: var(--poem-effective-size, var(--reader-font-size));
+  font-size: var(--reader-font-size);
   line-height: var(--reader-line-height);
+  letter-spacing: var(--reader-letter-spacing);
   color: var(--ink-primary);
 }
 
@@ -190,12 +191,45 @@
 }
 
 .hit-hemistich {
-  white-space: nowrap;
+  max-width: 100%;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: break-word;
 }
 
 .hit-hemistich.hemistich-prose {
   white-space: normal;
   text-wrap: balance;
+}
+
+.search-hit-prose {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-family: var(--reader-font);
+  font-weight: var(--reader-font-weight);
+  font-size: var(--reader-font-size);
+  line-height: var(--reader-line-height);
+  letter-spacing: var(--reader-letter-spacing);
+  text-align: start;
+}
+
+.prose-excerpt-line {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.prose-excerpt-context {
+  color: var(--ink-muted);
+}
+
+.prose-excerpt-match {
+  color: var(--ink-primary);
+}
+
+.prose-excerpt-ellipsis {
+  color: var(--ink-muted);
+  user-select: none;
 }
 
 .search-highlight {
@@ -476,6 +510,7 @@
   .search-hit-verses {
     grid-template-columns: 1fr;
     gap: 0.25rem;
+    font-size: calc(clamp(0.85rem, 3.8vw, 1.15rem) * var(--reader-font-scale, 1));
   }
 }
 

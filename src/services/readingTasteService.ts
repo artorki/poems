@@ -9,8 +9,35 @@ export interface ReadingTasteProfile {
   seenPoemIds: string[];
   dislikedPoets: string[];
   dislikedThemes: string[];
+  pinnedForms: string[];
+  excludedForms: string[];
+  pinnedThemes: string[];
+  excludedThemes: string[];
   signalCount: number;
 }
+
+export type ExplicitPreferenceState = 'pinned' | 'excluded' | 'neutral';
+
+export const SUPPORTED_POEM_FORMS = [
+  'غزل',
+  'رباعی',
+  'مثنوی',
+  'قصیده',
+  'قطعه',
+  'شعر نو',
+  'نثر',
+] as const;
+
+export const DEFAULT_THEME_NAMES = [
+  'عشق و وصال',
+  'فراق و حسرت',
+  'عرفان و سلوک',
+  'می و ساقی',
+  'طبیعت و بهار',
+  'پند و حکمت',
+  'حماسه و پهلوانی',
+  'شکایت از روزگار',
+] as const;
 
 export interface TasteSignalInput {
   poetSlug: string;
@@ -42,6 +69,10 @@ function createEmptyProfile(): ReadingTasteProfile {
     seenPoemIds: [],
     dislikedPoets: [],
     dislikedThemes: [],
+    pinnedForms: [],
+    excludedForms: [],
+    pinnedThemes: [],
+    excludedThemes: [],
     signalCount: 0,
   };
 }
@@ -102,6 +133,10 @@ function loadProfile(): ReadingTasteProfile {
       seenPoemIds: sanitizeStringList(parsed.seenPoemIds, SEEN_RING_BUFFER_LIMIT),
       dislikedPoets: sanitizeStringList(parsed.dislikedPoets),
       dislikedThemes: sanitizeStringList(parsed.dislikedThemes),
+      pinnedForms: sanitizeStringList(parsed.pinnedForms),
+      excludedForms: sanitizeStringList(parsed.excludedForms),
+      pinnedThemes: sanitizeStringList(parsed.pinnedThemes),
+      excludedThemes: sanitizeStringList(parsed.excludedThemes),
       signalCount:
         typeof parsed.signalCount === 'number' && Number.isFinite(parsed.signalCount)
           ? Math.max(0, Math.floor(parsed.signalCount))
@@ -278,6 +313,88 @@ export function recordFeedFeedback(
   return profile;
 }
 
+/** Set explicit form preference ('pinned', 'excluded', or 'neutral') and persist locally. */
+export function setFormPreference(
+  form: string,
+  state: ExplicitPreferenceState,
+): ReadingTasteProfile {
+  const clean = form.trim();
+  const profile = loadProfile();
+  if (!clean) return profile;
+
+  profile.pinnedForms = profile.pinnedForms.filter((f) => f !== clean);
+  profile.excludedForms = profile.excludedForms.filter((f) => f !== clean);
+  if (state === 'pinned') {
+    profile.pinnedForms.push(clean);
+  } else if (state === 'excluded') {
+    profile.excludedForms.push(clean);
+  }
+  profile.updatedAt = Date.now();
+  saveProfile(profile);
+  return profile;
+}
+
+/** Toggle a form between explicitly pinned and neutral (removes exclusion if pinned). */
+export function togglePinnedForm(form: string): ReadingTasteProfile {
+  const clean = form.trim();
+  const profile = loadProfile();
+  if (!clean) return profile;
+  const isPinned = profile.pinnedForms.includes(clean);
+  return setFormPreference(clean, isPinned ? 'neutral' : 'pinned');
+}
+
+/** Toggle a form between explicitly excluded and neutral (removes pin if excluded). */
+export function toggleExcludedForm(form: string): ReadingTasteProfile {
+  const clean = form.trim();
+  const profile = loadProfile();
+  if (!clean) return profile;
+  const isExcluded = profile.excludedForms.includes(clean);
+  return setFormPreference(clean, isExcluded ? 'neutral' : 'excluded');
+}
+
+/** Set explicit theme preference ('pinned', 'excluded', or 'neutral') and persist locally. */
+export function setThemePreference(
+  theme: string,
+  state: ExplicitPreferenceState,
+): ReadingTasteProfile {
+  const clean = theme.trim();
+  const profile = loadProfile();
+  if (!clean) return profile;
+
+  profile.pinnedThemes = profile.pinnedThemes.filter((t) => t !== clean);
+  profile.excludedThemes = profile.excludedThemes.filter((t) => t !== clean);
+  if (state !== 'excluded') {
+    profile.dislikedThemes = profile.dislikedThemes.filter((t) => t !== clean);
+  }
+  if (state === 'pinned') {
+    profile.pinnedThemes.push(clean);
+  } else if (state === 'excluded') {
+    profile.excludedThemes.push(clean);
+  }
+  profile.updatedAt = Date.now();
+  saveProfile(profile);
+  return profile;
+}
+
+/** Toggle a theme between explicitly pinned and neutral (clears exclusion/dislike if pinned). */
+export function togglePinnedTheme(theme: string): ReadingTasteProfile {
+  const clean = theme.trim();
+  const profile = loadProfile();
+  if (!clean) return profile;
+  const isPinned = profile.pinnedThemes.includes(clean);
+  return setThemePreference(clean, isPinned ? 'neutral' : 'pinned');
+}
+
+/** Toggle a theme between explicitly excluded and neutral (clears dislike when un-excluding). */
+export function toggleExcludedTheme(theme: string): ReadingTasteProfile {
+  const clean = theme.trim();
+  const profile = loadProfile();
+  if (!clean) return profile;
+  const isExcluded =
+    profile.excludedThemes.includes(clean) || profile.dislikedThemes.includes(clean);
+  return setThemePreference(clean, isExcluded ? 'neutral' : 'excluded');
+}
+
 /** Extract the top N positively scored keys from a weighted score dictionary. */
 export function getTopWeightedKeys(
   map: Record<string, number>,
@@ -292,26 +409,35 @@ export function getTopWeightedKeys(
     .map(([key, score]) => ({ key, score }));
 }
 
-/** Build a concise Persian summary of the user's top 2–3 poets, themes, and forms. */
+/** Build a concise Persian summary of the user's explicit & inferred reading taste. */
 export function getTasteSummaryForAssistant(poetNameMap?: Record<string, string>): string {
   const profile = loadProfile();
+  const allExcludedThemes = [...profile.excludedThemes, ...profile.dislikedThemes];
+  const inferredThemes = getTopWeightedKeys(profile.themes, 3, [
+    ...allExcludedThemes,
+    ...profile.pinnedThemes,
+  ]).map(({ key }) => key);
+  const topThemes = [...profile.pinnedThemes, ...inferredThemes].slice(0, 4);
+
+  const inferredForms = getTopWeightedKeys(profile.forms, 3, [
+    ...profile.excludedForms,
+    ...profile.pinnedForms,
+  ]).map(({ key }) => key);
+  const topForms = [...profile.pinnedForms, ...inferredForms].slice(0, 4);
+
   const topPoets = getTopWeightedKeys(profile.poets, 3, profile.dislikedPoets).map(
     ({ key }) => poetNameMap?.[key] || profile.poetNames[key] || key,
   );
-  const topThemes = getTopWeightedKeys(profile.themes, 3, profile.dislikedThemes).map(
-    ({ key }) => key,
-  );
-  const topForms = getTopWeightedKeys(profile.forms, 3).map(({ key }) => key);
 
   const parts: string[] = [];
-  if (topPoets.length > 0) {
-    parts.push(`سخنوران محبوب: ${topPoets.join('، ')}`);
-  }
   if (topThemes.length > 0) {
     parts.push(`مضامین برگزیده: ${topThemes.join('، ')}`);
   }
   if (topForms.length > 0) {
     parts.push(`قالب‌های دلخواه: ${topForms.join('، ')}`);
+  }
+  if (topPoets.length > 0) {
+    parts.push(`سخنوران خوانده‌شده: ${topPoets.join('، ')}`);
   }
 
   if (!parts.length) {

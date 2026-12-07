@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Ban,
   Bookmark,
+  Check,
   ChevronDown,
   ChevronUp,
   Compass,
   Image as ImageIcon,
   MessageCircle,
+  Plus,
   RefreshCw,
   RotateCcw,
   SlidersHorizontal,
@@ -15,7 +18,7 @@ import {
   ThumbsUp,
   X,
 } from 'lucide-react';
-import { useSingleLineSheetFit } from '../hooks/useSingleLineSheetFit';
+import { loadThemesCatalog } from '../services/corpusService';
 import {
   deleteKashkoolEntry,
   listKashkool,
@@ -23,6 +26,7 @@ import {
   saveKashkoolEntry,
 } from '../services/kashkoolDb';
 import {
+  DEFAULT_THEME_NAMES,
   getReadingTasteProfile,
   getTasteSummaryForAssistant,
   getTopWeightedKeys,
@@ -31,6 +35,12 @@ import {
   recordReadSignal,
   recordStrongSignal,
   resetReadingTaste,
+  SUPPORTED_POEM_FORMS,
+  toggleExcludedForm,
+  toggleExcludedTheme,
+  togglePinnedForm,
+  togglePinnedTheme,
+  type ExplicitPreferenceState,
   type FeedFeedbackKind,
   type ReadingTasteProfile,
 } from '../services/readingTasteService';
@@ -77,18 +87,6 @@ function ForYouCard({
   onAskAssistant,
   onFeedback,
 }: ForYouCardProps) {
-  const verseStageRef = useRef<HTMLDivElement | null>(null);
-
-  useSingleLineSheetFit(
-    verseStageRef,
-    {
-      selector: '.foryou-hemistich:not(.hemistich-prose)',
-      mode: 'sheet',
-      safetyPx: 10,
-    },
-    [card.cardId],
-  );
-
   return (
     <article
       className="foryou-folio"
@@ -114,7 +112,7 @@ function ForYouCard({
         </span>
       </header>
 
-      <div ref={verseStageRef} className="foryou-verse-stage">
+      <div className="foryou-verse-stage">
         {card.couplets.map(([m1, m2], cIdx) => (
           <div key={cIdx} className="foryou-couplet-pair">
             <p
@@ -230,12 +228,16 @@ export function ForYouFeed({
   const [tasteProfile, setTasteProfile] = useState<ReadingTasteProfile>(() =>
     getReadingTasteProfile(),
   );
+  const [themeOptions, setThemeOptions] = useState<string[]>([...DEFAULT_THEME_NAMES]);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const cardSlotRefs = useRef<Array<HTMLDivElement | null>>([]);
   const sessionSeenPoemIdsRef = useRef<Set<string>>(new Set());
   const loadingMoreRef = useRef(false);
   const dwellRecordedCardIdsRef = useRef<Set<string>>(new Set());
+  const replaceRequestIdRef = useRef(0);
+  const cardsRef = useRef<ForYouCardItem[]>([]);
+  cardsRef.current = cards;
 
   const poetNameMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -255,10 +257,24 @@ export function ForYouFeed({
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    loadThemesCatalog()
+      .then((catalog) => {
+        const names = catalog.themes.map((t) => t.name).filter(Boolean);
+        if (names.length > 0) {
+          setThemeOptions(names);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const loadBatch = useCallback(
     async (mode: 'replace' | 'append') => {
       if (mode === 'append' && loadingMoreRef.current) return;
+      let requestId = replaceRequestIdRef.current;
       if (mode === 'replace') {
+        requestId = replaceRequestIdRef.current + 1;
+        replaceRequestIdRef.current = requestId;
         setLoadingInitial(true);
         setError(null);
       } else {
@@ -267,10 +283,20 @@ export function ForYouFeed({
       }
 
       try {
+        const recentPoetSlugs =
+          mode === 'append'
+            ? cardsRef.current.slice(-4).map((c) => c.poetSlug)
+            : [];
+
         const batch = await generateForYouBatch(manifest, {
           batchSize: 10,
           extraSeenPoemIds: sessionSeenPoemIdsRef.current,
+          recentPoetSlugs,
         });
+
+        if (mode === 'replace' && replaceRequestIdRef.current !== requestId) {
+          return;
+        }
 
         for (const item of batch) {
           sessionSeenPoemIdsRef.current.add(item.poemId);
@@ -287,12 +313,14 @@ export function ForYouFeed({
           setCards((prev) => [...prev, ...batch]);
         }
       } catch (err: unknown) {
-        if (mode === 'replace') {
+        if (mode === 'replace' && replaceRequestIdRef.current === requestId) {
           setError(err instanceof Error ? err.message : 'خطا در ساخت چینش پیشنهادی');
         }
       } finally {
         if (mode === 'replace') {
-          setLoadingInitial(false);
+          if (replaceRequestIdRef.current === requestId) {
+            setLoadingInitial(false);
+          }
         } else {
           loadingMoreRef.current = false;
           setLoadingMore(false);
@@ -525,6 +553,53 @@ export function ForYouFeed({
     loadBatch('replace');
   };
 
+  const handleTogglePinnedForm = (form: string) => {
+    const updated = togglePinnedForm(form);
+    setTasteProfile(updated);
+    loadBatch('replace');
+  };
+
+  const handleToggleExcludedForm = (form: string) => {
+    const updated = toggleExcludedForm(form);
+    setTasteProfile(updated);
+    loadBatch('replace');
+  };
+
+  const handleTogglePinnedTheme = (theme: string) => {
+    const updated = togglePinnedTheme(theme);
+    setTasteProfile(updated);
+    loadBatch('replace');
+  };
+
+  const handleToggleExcludedTheme = (theme: string) => {
+    const updated = toggleExcludedTheme(theme);
+    setTasteProfile(updated);
+    loadBatch('replace');
+  };
+
+  const getFormState = (form: string): ExplicitPreferenceState => {
+    if (tasteProfile.pinnedForms.includes(form)) return 'pinned';
+    if (tasteProfile.excludedForms.includes(form)) return 'excluded';
+    return 'neutral';
+  };
+
+  const getThemeState = (theme: string): ExplicitPreferenceState => {
+    if (tasteProfile.pinnedThemes.includes(theme)) return 'pinned';
+    if (
+      tasteProfile.excludedThemes.includes(theme) ||
+      tasteProfile.dislikedThemes.includes(theme)
+    ) {
+      return 'excluded';
+    }
+    return 'neutral';
+  };
+
+  const explicitPrefCount =
+    tasteProfile.pinnedForms.length +
+    tasteProfile.excludedForms.length +
+    tasteProfile.pinnedThemes.length +
+    tasteProfile.excludedThemes.length;
+
   const topPoets = useMemo(
     () =>
       getTopWeightedKeys(tasteProfile.poets, 3, tasteProfile.dislikedPoets).map((item) => ({
@@ -532,14 +607,6 @@ export function ForYouFeed({
         label: poetNameMap[item.key] || tasteProfile.poetNames[item.key] || item.key,
       })),
     [tasteProfile, poetNameMap],
-  );
-  const topThemes = useMemo(
-    () => getTopWeightedKeys(tasteProfile.themes, 3, tasteProfile.dislikedThemes),
-    [tasteProfile],
-  );
-  const topForms = useMemo(
-    () => getTopWeightedKeys(tasteProfile.forms, 2),
-    [tasteProfile],
   );
 
   const tasteSummary = useMemo(
@@ -556,9 +623,11 @@ export function ForYouFeed({
           <div className="foryou-strip-title-group">
             <h1 className="foryou-strip-title">برای شما</h1>
             <span className="foryou-strip-meta">
-              {tasteProfile.signalCount > 0
-                ? `${toPersianDigits(tasteProfile.signalCount)} نشانهٔ مطالعه`
-                : 'چینش آغازین'}
+              {explicitPrefCount > 0
+                ? `${toPersianDigits(explicitPrefCount)} ترجیح برگزیده`
+                : tasteProfile.signalCount > 0
+                  ? `${toPersianDigits(tasteProfile.signalCount)} نشانهٔ مطالعه`
+                  : 'چینش آغازین'}
             </span>
           </div>
 
@@ -608,12 +677,17 @@ export function ForYouFeed({
         </div>
       </div>
 
-      {/* Collapsible Reading Taste View & Reset Panel */}
+      {/* Collapsible Editable Reading Taste Panel & Reset */}
       {tastePanelOpen && (
         <section className="foryou-taste-panel" aria-label="نمایهٔ ذائقهٔ مطالعه">
           <div className="foryou-taste-panel-inner">
             <div className="foryou-taste-head">
-              <span className="foryou-taste-heading">نمایهٔ ذائقهٔ مطالعهٔ شما (محلی و آفلاین)</span>
+              <div className="foryou-taste-head-title">
+                <span className="foryou-taste-heading">تنظیم ذائقهٔ مطالعه (محلی و آفلاین)</span>
+                <span className="foryou-taste-hint">
+                  با لمس هر گزینه آن را برگزیده کنید و با نشانهٔ ⊘ از چینش کنار بگذارید.
+                </span>
+              </div>
               <button
                 type="button"
                 className="editorial-btn foryou-strip-btn"
@@ -624,23 +698,141 @@ export function ForYouFeed({
               </button>
             </div>
 
+            <div className="foryou-taste-controls-grid">
+              {/* Preferred Forms */}
+              <div className="foryou-taste-group">
+                <div className="foryou-taste-group-label">قالب‌های دلخواه</div>
+                <div className="foryou-pref-pills" role="group" aria-label="انتخاب قالب‌های دلخواه">
+                  {SUPPORTED_POEM_FORMS.map((form) => {
+                    const state = getFormState(form);
+                    const inferred = state === 'neutral' && (tasteProfile.forms[form] ?? 0) > 0;
+                    return (
+                      <div
+                        key={form}
+                        className="foryou-pref-pill"
+                        data-state={state}
+                        data-inferred={inferred ? 'true' : undefined}
+                      >
+                        <button
+                          type="button"
+                          className="foryou-pref-main"
+                          aria-pressed={state === 'pinned'}
+                          onClick={() => handleTogglePinnedForm(form)}
+                          title={
+                            state === 'pinned'
+                              ? `حذف «${form}» از قالب‌های برگزیده`
+                              : `افزودن «${form}» به قالب‌های برگزیده`
+                          }
+                        >
+                          {state === 'pinned' ? (
+                            <Check size={12} aria-hidden="true" />
+                          ) : state === 'neutral' ? (
+                            <Plus size={12} aria-hidden="true" />
+                          ) : null}
+                          <span>{form}</span>
+                          {inferred && (
+                            <span
+                              className="foryou-pref-dot"
+                              title="برگرفته از مطالعهٔ پیشین"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className="foryou-pref-exclude"
+                          aria-pressed={state === 'excluded'}
+                          aria-label={
+                            state === 'excluded'
+                              ? `لغو کنار گذاشتن قالب ${form}`
+                              : `کنار گذاشتن قالب ${form}`
+                          }
+                          title={
+                            state === 'excluded'
+                              ? 'لغو کنار گذاشتن'
+                              : 'حذف از پیشنهادها'
+                          }
+                          onClick={() => handleToggleExcludedForm(form)}
+                        >
+                          <Ban size={11} aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Preferred Themes */}
+              <div className="foryou-taste-group">
+                <div className="foryou-taste-group-label">موضوعات دلخواه</div>
+                <div className="foryou-pref-pills" role="group" aria-label="انتخاب موضوعات دلخواه">
+                  {themeOptions.map((theme) => {
+                    const state = getThemeState(theme);
+                    const inferred = state === 'neutral' && (tasteProfile.themes[theme] ?? 0) > 0;
+                    return (
+                      <div
+                        key={theme}
+                        className="foryou-pref-pill"
+                        data-state={state}
+                        data-inferred={inferred ? 'true' : undefined}
+                      >
+                        <button
+                          type="button"
+                          className="foryou-pref-main"
+                          aria-pressed={state === 'pinned'}
+                          onClick={() => handleTogglePinnedTheme(theme)}
+                          title={
+                            state === 'pinned'
+                              ? `حذف «${theme}» از موضوعات برگزیده`
+                              : `افزودن «${theme}» به موضوعات برگزیده`
+                          }
+                        >
+                          {state === 'pinned' ? (
+                            <Check size={12} aria-hidden="true" />
+                          ) : state === 'neutral' ? (
+                            <Plus size={12} aria-hidden="true" />
+                          ) : null}
+                          <span>{theme}</span>
+                          {inferred && (
+                            <span
+                              className="foryou-pref-dot"
+                              title="برگرفته از مطالعهٔ پیشین"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className="foryou-pref-exclude"
+                          aria-pressed={state === 'excluded'}
+                          aria-label={
+                            state === 'excluded'
+                              ? `لغو کنار گذاشتن موضوع ${theme}`
+                              : `کنار گذاشتن موضوع ${theme}`
+                          }
+                          title={
+                            state === 'excluded'
+                              ? 'لغو کنار گذاشتن'
+                              : 'حذف از پیشنهادها'
+                          }
+                          onClick={() => handleToggleExcludedTheme(theme)}
+                        >
+                          <Ban size={11} aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
             <p className="foryou-taste-summary">{tasteSummary}</p>
 
-            {(topPoets.length > 0 || topThemes.length > 0 || topForms.length > 0) && (
+            {topPoets.length > 0 && (
               <div className="foryou-taste-chips">
                 {topPoets.map((p) => (
                   <span key={p.slug} className="foryou-taste-chip" data-kind="poet">
-                    سخنور: {p.label}
-                  </span>
-                ))}
-                {topThemes.map((t) => (
-                  <span key={t.key} className="foryou-taste-chip" data-kind="theme">
-                    موضوع: {t.key}
-                  </span>
-                ))}
-                {topForms.map((f) => (
-                  <span key={f.key} className="foryou-taste-chip">
-                    قالب: {f.key}
+                    سخنور خوانده‌شده: {p.label}
                   </span>
                 ))}
               </div>
@@ -648,7 +840,7 @@ export function ForYouFeed({
 
             <div className="foryou-taste-foot">
               <span className="foryou-taste-privacy">
-                پیشنهادها با ترکیب ۸۰٪ هم‌راستا با ذائقه و ۲۰٪ کشف تازه، تماماً روی مرورگر شما ساخته می‌شوند.
+                وزن اصلی پیشنهادها با موضوع و قالب دلخواه شماست و سخنوران تازه از میان ۲۸۰ شاعر نیز معرفی می‌شوند.
               </span>
               <button
                 type="button"

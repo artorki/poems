@@ -160,9 +160,9 @@ export function TypographyDrawer({
               id="reader-font-size"
               type="range"
               className="editorial-range"
-              min={1.25}
-              max={2.1875}
-              step={0.0625}
+              min={0.85}
+              max={1.65}
+              step={0.05}
               value={settings.fontSize}
               onChange={(e) => onUpdate({ fontSize: Number(e.target.value) })}
             />
@@ -188,7 +188,7 @@ export function TypographyDrawer({
             />
           </div>
 
-          {/* Marginal Numbers */}
+          {/* Marginal Numbers & Center Ornament */}
           <div className="control-group">
             <div className="control-label-row">
               <span>نشانه‌های تصحیح انتقادی</span>
@@ -199,6 +199,14 @@ export function TypographyDrawer({
                 type="checkbox"
                 checked={settings.showCoupletNumbers}
                 onChange={(e) => onUpdate({ showCoupletNumbers: e.target.checked })}
+              />
+            </label>
+            <label className="toggle-row">
+              <span>نشانهٔ میانی مصرع‌ها</span>
+              <input
+                type="checkbox"
+                checked={settings.showCenterOrnament}
+                onChange={(e) => onUpdate({ showCenterOrnament: e.target.checked })}
               />
             </label>
           </div>

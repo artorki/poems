@@ -94,6 +94,23 @@ export interface GlobalSearchShardPayload {
   items: GlobalSearchTuple[];
 }
 
+/** Tuple format from /public/data/search/{poet}*.json */
+export type PoetSearchTuple = [
+  id: string,
+  book: string,
+  file: string,
+  titleNorm: string,
+  textNorm: string,
+];
+
+export interface PoetSearchShardPayload {
+  poet: string;
+  part: number;
+  total_parts: number;
+  fields: string[];
+  items: PoetSearchTuple[];
+}
+
 export interface SearchResultItem {
   kind: 'poet' | 'poem';
   poetSlug: string;
@@ -155,6 +172,13 @@ export interface DeepSearchQuery {
   limit?: number;
 }
 
+export interface ProseExcerpt {
+  lines: string[];
+  matchLineIndex: number;
+  truncatedBefore: boolean;
+  truncatedAfter: boolean;
+}
+
 export interface DeepSearchHit {
   poetSlug: string;
   poetName: string;
@@ -169,6 +193,7 @@ export interface DeepSearchHit {
   radif: string;
   qafieh: string;
   meterName: string;
+  excerpt?: ProseExcerpt;
 }
 
 /** Personal Kashkool (IndexedDB Anthology) */
@@ -208,8 +233,9 @@ export type FontPreset = 'regular' | 'bold';
 export interface ReaderSettings {
   theme: ThemeMode;
   fontPreset: FontPreset;
-  fontSize: number;      // rem (1.25 - 2.1875 => 20px - 35px)
+  fontSize: number;      // rem (0.85 - 1.65)
   lineHeight: number;    // unitless (1.7 - 2.6)
   showCoupletNumbers: boolean;
+  showCenterOrnament: boolean;
   zenMode: boolean;
 }

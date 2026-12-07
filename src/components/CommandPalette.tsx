@@ -32,16 +32,26 @@ export function CommandPalette({ open, manifest, onClose, onSelect }: CommandPal
       for (const p of manifest.poets) {
         poetNames[p.slug] = p.name;
       }
+      const poetShards = manifest.poets.map((p) => ({
+        poetSlug: p.slug,
+        poetName: p.name,
+        shards: p.search_shards ?? [],
+      }));
       worker.postMessage({
         type: 'init',
         baseUrl: document.baseURI,
         shards: manifest.global_search_shards,
         poetNames,
+        poetShards,
       });
-      worker.onmessage = (event: MessageEvent<{ type: string; requestId: number; items: SearchResultItem[] }>) => {
+      worker.onmessage = (
+        event: MessageEvent<{ type: string; requestId: number; items: SearchResultItem[]; done?: boolean }>,
+      ) => {
         if (event.data.type === 'results' && event.data.requestId === reqIdRef.current) {
           setPoemResults(event.data.items);
-          setIsSearchingPoems(false);
+          if (event.data.done !== false) {
+            setIsSearchingPoems(false);
+          }
         }
       };
       workerRef.current = worker;
@@ -64,6 +74,8 @@ export function CommandPalette({ open, manifest, onClose, onSelect }: CommandPal
       setSelectedIdx(0);
       window.setTimeout(() => inputRef.current?.focus(), 20);
     } else {
+      const nextId = ++reqIdRef.current;
+      workerRef.current?.postMessage({ type: 'cancel', requestId: nextId });
       setQuery('');
       setPoemResults([]);
       setIsSearchingPoems(false);
@@ -97,6 +109,8 @@ export function CommandPalette({ open, manifest, onClose, onSelect }: CommandPal
     if (!open) return;
     const trimmed = query.trim();
     if (trimmed.length < 2 || !workerRef.current) {
+      const cancelId = ++reqIdRef.current;
+      workerRef.current?.postMessage({ type: 'cancel', requestId: cancelId });
       setPoemResults([]);
       setIsSearchingPoems(false);
       return;
@@ -123,7 +137,11 @@ export function CommandPalette({ open, manifest, onClose, onSelect }: CommandPal
 
   useEffect(() => {
     setSelectedIdx(0);
-  }, [query, combined.length]);
+  }, [query]);
+
+  useEffect(() => {
+    setSelectedIdx((prev) => (combined.length === 0 ? 0 : Math.min(prev, combined.length - 1)));
+  }, [combined.length]);
 
   if (!open) return null;
 

@@ -1,3 +1,13 @@
+import type { CorpusManifest } from '../types/corpus';
+import {
+  retrieveAssistantGroundedContext,
+  type RetrievedPoemEvidence,
+  type UserLibraryContext,
+} from '../utils/assistantCorpusRetrieval';
+import {
+  proofreadPersianOrthography,
+  verifyWordPreservation,
+} from '../utils/persianProofread';
 import { getGasEndpoint } from './linguisticService';
 import { getTasteSummaryForAssistant } from './readingTasteService';
 
@@ -66,6 +76,9 @@ export interface SendAssistantMessageParams {
   userProfile?: AssistantUserProfile;
   poemContext?: AssistantPoemContext | null;
   tasteSummary?: string;
+  manifest?: CorpusManifest | null;
+  retrievedCorpusContext?: RetrievedPoemEvidence[];
+  userLibraryContext?: UserLibraryContext;
 }
 
 export type SendAssistantMessageResult =
@@ -73,6 +86,7 @@ export type SendAssistantMessageResult =
       ok: true;
       reply: string;
       modelUsed?: string;
+      retrievedSources?: RetrievedPoemEvidence[];
     }
   | {
       ok: false;
@@ -81,6 +95,17 @@ export type SendAssistantMessageResult =
       retryAfterSec?: number;
       error: string;
     };
+
+export interface ProofreadOrthographyResult {
+  ok: true;
+  text: string;
+  changed: boolean;
+  source: 'ai' | 'deterministic';
+  guardRejected?: boolean;
+  modelUsed?: string;
+  notes?: string[];
+  fallbackNotice?: string;
+}
 
 const PROFILE_STORAGE_KEY = 'persian-poetry-assistant-profile-v1';
 const CLIENT_ID_STORAGE_KEY = 'persian-poetry-assistant-client-id-v1';
@@ -304,6 +329,22 @@ export async function sendAssistantMessage(
     ? params.tasteSummary ?? getTasteSummaryForAssistant()
     : '';
 
+  const grounded =
+    params.retrievedCorpusContext !== undefined
+      ? {
+          retrievedCorpusContext: params.retrievedCorpusContext,
+          userLibraryContext: profile.shareTasteWithAi ? params.userLibraryContext : undefined,
+        }
+      : await retrieveAssistantGroundedContext(trimmedMessage, {
+          manifest: params.manifest,
+          activePoetSlug: params.poemContext?.poetSlug,
+          activePoemId: params.poemContext?.poemId,
+          shareTasteWithAi: profile.shareTasteWithAi,
+        }).catch(() => ({
+          retrievedCorpusContext: [] as RetrievedPoemEvidence[],
+          userLibraryContext: undefined,
+        }));
+
   const poemContextPayload = params.poemContext
     ? {
         poetName: params.poemContext.poetName,
@@ -313,6 +354,23 @@ export async function sendAssistantMessage(
         text: (params.poemContext.text ?? '').slice(0, 8000),
       }
     : undefined;
+
+  const compactCorpusContext = grounded.retrievedCorpusContext.slice(0, 5).map((item) => ({
+    poetName: item.poetName,
+    bookTitle: item.bookTitle,
+    poemTitle: item.poemTitle,
+    form: item.form,
+    meterName: item.meterName ?? '',
+    radif: item.radif ?? '',
+    qafieh: item.qafieh ?? '',
+    deepLink: item.deepLink,
+    matchReason: item.matchReason,
+    couplets: item.couplets.map((c) => ({
+      index: c.index,
+      m1: c.m1,
+      m2: c.m2,
+    })),
+  }));
 
   const payload = {
     action: 'assistant_chat',
@@ -329,6 +387,10 @@ export async function sendAssistantMessage(
     },
     ...(poemContextPayload ? { poemContext: poemContextPayload } : {}),
     ...(tasteSummary ? { tasteSummary: tasteSummary.slice(0, 1500) } : {}),
+    ...(compactCorpusContext.length > 0 ? { retrievedCorpusContext: compactCorpusContext } : {}),
+    ...(profile.shareTasteWithAi && grounded.userLibraryContext
+      ? { userLibraryContext: grounded.userLibraryContext }
+      : {}),
   };
 
   const controller = new AbortController();
@@ -381,6 +443,7 @@ export async function sendAssistantMessage(
       ok: true,
       reply: replyText,
       modelUsed: typeof json.modelUsed === 'string' ? json.modelUsed : undefined,
+      retrievedSources: grounded.retrievedCorpusContext,
     };
   } catch (err: unknown) {
     if (err instanceof DOMException && err.name === 'AbortError') {
@@ -393,6 +456,113 @@ export async function sendAssistantMessage(
       ok: false,
       error:
         'برقراری ارتباط با سرور GAS ممکن نشد. اتصال اینترنت یا نشانی Web App را بررسی کنید.',
+    };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+/**
+ * Run orthographic & punctuation proofreading with deterministic baseline + optional GAS AI check.
+ * Enforces strict client-side word-preservation verification so no word is ever added, deleted, or rewritten.
+ */
+export async function proofreadOrthographyWithAi(
+  rawText: string,
+  useAi = true,
+): Promise<ProofreadOrthographyResult> {
+  const deterministic = proofreadPersianOrthography(rawText);
+  if (!rawText.trim()) {
+    return {
+      ok: true,
+      text: rawText,
+      changed: false,
+      source: 'deterministic',
+    };
+  }
+
+  const endpoint = getGasEndpoint();
+  if (!useAi || !endpoint) {
+    return {
+      ok: true,
+      text: deterministic.text,
+      changed: deterministic.changed,
+      source: 'deterministic',
+      fallbackNotice: !endpoint && useAi
+        ? 'ویرایش نگارشی به‌صورت آنی و آفلاین انجام شد (سرور GAS تنظیم نشده است).'
+        : undefined,
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 20000);
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'proofread_orthography',
+        clientId: getAssistantClientId(),
+        text: rawText.slice(0, 8000),
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      return {
+        ok: true,
+        text: deterministic.text,
+        changed: deterministic.changed,
+        source: 'deterministic',
+        fallbackNotice: `پاسخ سرور در دسترس نبود (کد ${response.status})؛ نسخهٔ نگارشی قطعی اعمال شد.`,
+      };
+    }
+
+    const json = (await response.json()) as {
+      ok?: boolean;
+      corrected?: string;
+      source?: string;
+      guardRejected?: boolean;
+      modelUsed?: string;
+      notes?: unknown[];
+    };
+
+    const candidate = typeof json?.corrected === 'string' ? json.corrected : '';
+    if (!json?.ok || !candidate || !verifyWordPreservation(rawText, candidate)) {
+      return {
+        ok: true,
+        text: deterministic.text,
+        changed: deterministic.changed,
+        source: 'deterministic',
+        guardRejected: true,
+        fallbackNotice:
+          'پیشنهاد هوشمند به‌دلیل تغییر واژگانی توسط نگهبان واژه رد شد و اصلاح قطعی جایگزین گردید.',
+      };
+    }
+
+    const notes = Array.isArray(json.notes)
+      ? json.notes.map((n) => String(n).trim()).filter(Boolean).slice(0, 6)
+      : undefined;
+
+    return {
+      ok: true,
+      text: candidate,
+      changed: candidate !== rawText,
+      source: json.source === 'ai' ? 'ai' : 'deterministic',
+      guardRejected: Boolean(json.guardRejected),
+      modelUsed: typeof json.modelUsed === 'string' ? json.modelUsed : undefined,
+      notes,
+      fallbackNotice: json.guardRejected
+        ? 'اصلاح هوشمند تغییر واژه داشت و به‌صورت خودکار به خروجی قطعی بازگردانده شد.'
+        : undefined,
+    };
+  } catch {
+    return {
+      ok: true,
+      text: deterministic.text,
+      changed: deterministic.changed,
+      source: 'deterministic',
+      fallbackNotice: 'اتصال به سرور ممکن نشد؛ اصلاح نگارشی قطعی اعمال شد.',
     };
   } finally {
     window.clearTimeout(timer);

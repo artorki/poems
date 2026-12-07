@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Download, Image as ImageIcon, Trash2, Upload } from 'lucide-react';
-import { useSingleLineSheetFit } from '../hooks/useSingleLineSheetFit';
 import {
   deleteKashkoolEntry,
   exportKashkoolJson,
@@ -28,7 +27,6 @@ export function KashkoolView({ onOpenPoem, onOpenShareCard }: KashkoolViewProps)
   const [errorMessage, setErrorMessage] = useState<string>('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -67,16 +65,6 @@ export function KashkoolView({ onOpenPoem, onOpenShareCard }: KashkoolViewProps)
       );
     });
   }, [entries, filterText, activeTag]);
-
-  useSingleLineSheetFit(
-    listRef,
-    {
-      selector: '.hit-hemistich:not(.hemistich-prose)',
-      mode: 'per-row',
-      safetyPx: 10,
-    },
-    [filtered, loading, editingId],
-  );
 
   const startEdit = (entry: KashkoolEntry) => {
     setEditingId(entry.id);
@@ -262,7 +250,7 @@ export function KashkoolView({ onOpenPoem, onOpenShareCard }: KashkoolViewProps)
           <h2>بیتی با این فیلتر در کشکول یافت نشد</h2>
         </div>
       ) : (
-        <div ref={listRef}>
+        <div>
           {filtered.map((entry) => (
             <article key={entry.id} className="kashkool-entry">
               <div className="search-hit-meta">

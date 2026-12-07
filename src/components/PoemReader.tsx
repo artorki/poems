@@ -14,7 +14,6 @@ import {
   Minimize2,
 } from 'lucide-react';
 import { buildPoemDeepLink } from '../hooks/useHashRouter';
-import { useSingleLineSheetFit } from '../hooks/useSingleLineSheetFit';
 import type { AssistantPoemContext } from '../services/assistantService';
 import { findBookForPoemId, loadBookPoems } from '../services/corpusService';
 import {
@@ -34,6 +33,7 @@ import type {
   ShareCardSubject,
 } from '../types/corpus';
 import { isProseLikeHemistich, tokenizeHemistichWithRhyme, toPersianDigits } from '../utils/persian';
+import { proofreadPersianOrthography } from '../utils/persianProofread';
 import { MarginaliaPanel, type MarginaliaState } from './MarginaliaPanel';
 import { ContributionModal, type ContributionModalContext } from './ContributionModal';
 import { PoemSupplementarySection } from './PoemSupplementarySection';
@@ -76,6 +76,7 @@ export function PoemReader({
   const [error, setError] = useState<string | null>(null);
 
   const [highlightRhyme, setHighlightRhyme] = useState<boolean>(false);
+  const [orthographicPolish, setOrthographicPolish] = useState<boolean>(false);
   const [marginalia, setMarginalia] = useState<MarginaliaState>({ kind: 'closed' });
   const [activeWordKey, setActiveWordKey] = useState<string | null>(null);
 
@@ -473,27 +474,18 @@ export function PoemReader({
 
   const hasRhymeMetadata = Boolean(activePoem && (activePoem.radif || activePoem.qafieh));
   const marginaliaOpen = marginalia.kind !== 'closed' && !settings.zenMode;
-  const sheetRef = useRef<HTMLDivElement | null>(null);
 
-  useSingleLineSheetFit(
-    sheetRef,
-    {
-      selector: '.hemistich:not(.hemistich-prose)',
-      mode: 'sheet',
-      safetyPx: 12,
-    },
-    [
-      activePoem?.id,
-      loading,
-      isFreeVerseOrProse,
-      marginaliaOpen,
-      settings.fontPreset,
-      settings.fontSize,
-      settings.lineHeight,
-      settings.zenMode,
-      settings.showCoupletNumbers,
-    ],
-  );
+  const displayedCouplets = useMemo(() => {
+    if (!activePoem) return [];
+    if (!orthographicPolish) return activePoem.couplets;
+    return activePoem.couplets.map(
+      ([m1, m2]) =>
+        [
+          proofreadPersianOrthography(m1).text,
+          m2 ? proofreadPersianOrthography(m2).text : '',
+        ] as [string, string],
+    );
+  }, [activePoem, orthographicPolish]);
 
   const renderTappableHemistich = (
     text: string,
@@ -677,12 +669,24 @@ export function PoemReader({
                       </button>
                     </>
                   )}
+
+                  <span className="meta-sep">·</span>
+                  <button
+                    type="button"
+                    className="meta-action-link"
+                    data-active={orthographicPolish}
+                    aria-pressed={orthographicPolish}
+                    title="اصلاح آنی نیم‌فاصله، ی/ک فارسی و فاصله‌گذاری علائم در نمایش متن (بدون تغییر دادهٔ اصلی)"
+                    onClick={() => setOrthographicPolish((prev) => !prev)}
+                  >
+                    {orthographicPolish ? 'لغو ویرایش نگارشی' : 'ویرایش نگارشی نمایشی'}
+                  </button>
                 </div>
               </header>
 
               {isFreeVerseOrProse ? (
                 <div className="freeverse-sheet">
-                  {activePoem.couplets.map(([m1, m2], idx) => {
+                  {displayedCouplets.map(([m1, m2], idx) => {
                     const entryId = makeKashkoolId(poet.slug, activePoem.id, idx);
                     const isSaved = savedIds.has(entryId);
                     const isSelected = selectedCoupletIdx === idx;
@@ -771,8 +775,8 @@ export function PoemReader({
                   })}
                 </div>
               ) : (
-                <div ref={sheetRef} className="couplets-sheet">
-                  {activePoem.couplets.map(([m1, m2], idx) => {
+                <div className="couplets-sheet">
+                  {displayedCouplets.map(([m1, m2], idx) => {
                     const entryId = makeKashkoolId(poet.slug, activePoem.id, idx);
                     const isSaved = savedIds.has(entryId);
                     const isSelected = selectedCoupletIdx === idx;
@@ -784,6 +788,7 @@ export function PoemReader({
                           className="couplet-row"
                           data-selected={isSelected}
                           data-highlighted={isHighlighted}
+                          data-ornament={Boolean(m2 && settings.showCenterOrnament)}
                           style={{ cursor: 'pointer' }}
                           onClick={() =>
                             setSelectedCoupletIdx((prev) => (prev === idx ? null : idx))
@@ -800,6 +805,9 @@ export function PoemReader({
                               <p className={`hemistich${isProseLikeHemistich(m1) ? ' hemistich-prose' : ''}`}>
                                 {renderTappableHemistich(m1, idx, 'm1', m1, m2, idx === 0 && matlaRhymes)}
                               </p>
+                              {settings.showCenterOrnament && (
+                                <span className="couplet-ornament" aria-hidden="true">❖</span>
+                              )}
                               <p className={`hemistich${isProseLikeHemistich(m2) ? ' hemistich-prose' : ''}`}>
                                 {renderTappableHemistich(m2, idx, 'm2', m1, m2, true)}
                               </p>

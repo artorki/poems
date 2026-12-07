@@ -240,12 +240,16 @@
 
 .daily-hemistich {
   margin: 0;
-  font-family: var(--font-poetry);
+  max-width: 100%;
+  font-family: var(--reader-font);
   font-weight: var(--reader-font-weight);
-  font-size: var(--poem-effective-size, var(--reader-font-size));
+  font-size: var(--reader-font-size);
   line-height: var(--reader-line-height);
+  letter-spacing: var(--reader-letter-spacing);
   color: var(--ink-primary);
-  white-space: nowrap;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: break-word;
 }
 
 .daily-hemistich.hemistich-prose {
@@ -880,6 +884,10 @@
 }
 
 @media (max-width: 720px) {
+  .daily-hemistich {
+    font-size: calc(clamp(0.85rem, 3.8vw, 1.15rem) * var(--reader-font-scale, 1));
+  }
+
   .home-daily-card {
     padding: 1.25rem 1rem;
   }

@@ -3,9 +3,9 @@ import type { FontPreset, ReaderSettings } from '../types/corpus';
 
 const STORAGE_KEY = 'persian-poetry-reader-settings-v1';
 
-const DEFAULT_FONT_SIZE = 1.5625; // 25px
-const MIN_FONT_SIZE = 1.25; // 20px
-const MAX_FONT_SIZE = 2.1875; // 35px
+const DEFAULT_FONT_SIZE = 1.15;
+const MIN_FONT_SIZE = 0.85;
+const MAX_FONT_SIZE = 1.65;
 
 const DEFAULT_SETTINGS: ReaderSettings = {
   theme: 'paper',
@@ -13,6 +13,7 @@ const DEFAULT_SETTINGS: ReaderSettings = {
   fontSize: DEFAULT_FONT_SIZE,
   lineHeight: 2.15,
   showCoupletNumbers: true,
+  showCenterOrnament: true,
   zenMode: false,
 };
 
@@ -40,10 +41,8 @@ function loadSavedSettings(): ReaderSettings {
       fontPreset?: string;
     };
     const fontSize =
-      typeof parsed.fontSize === 'number' &&
-      parsed.fontSize >= MIN_FONT_SIZE &&
-      parsed.fontSize <= MAX_FONT_SIZE
-        ? parsed.fontSize
+      typeof parsed.fontSize === 'number' && Number.isFinite(parsed.fontSize)
+        ? Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, parsed.fontSize))
         : DEFAULT_SETTINGS.fontSize;
     const lineHeight =
       typeof parsed.lineHeight === 'number' && parsed.lineHeight >= 1.7 && parsed.lineHeight <= 2.6
@@ -62,6 +61,10 @@ function loadSavedSettings(): ReaderSettings {
         typeof parsed.showCoupletNumbers === 'boolean'
           ? parsed.showCoupletNumbers
           : DEFAULT_SETTINGS.showCoupletNumbers,
+      showCenterOrnament:
+        typeof parsed.showCenterOrnament === 'boolean'
+          ? parsed.showCenterOrnament
+          : DEFAULT_SETTINGS.showCenterOrnament,
       zenMode: false,
     };
   } catch {

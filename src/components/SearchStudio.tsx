@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Search, X } from 'lucide-react';
-import { useSingleLineSheetFit } from '../hooks/useSingleLineSheetFit';
 import type {
   CorpusManifest,
   DeepSearchHit,
@@ -118,17 +117,6 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
   const [searching, setSearching] = useState(false);
   const [progress, setProgress] = useState({ scanned: 0, total: 0 });
   const [hasSearched, setHasSearched] = useState(false);
-  const resultsRef = useRef<HTMLDivElement | null>(null);
-
-  useSingleLineSheetFit(
-    resultsRef,
-    {
-      selector: '.hit-hemistich:not(.hemistich-prose)',
-      mode: 'per-row',
-      safetyPx: 10,
-    },
-    [hits, searching, hasSearched],
-  );
 
   const workerRef = useRef<Worker | null>(null);
   const reqIdRef = useRef(0);
@@ -201,7 +189,8 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
   };
 
   const resetFilters = () => {
-    reqIdRef.current += 1;
+    const cancelId = ++reqIdRef.current;
+    workerRef.current?.postMessage({ type: 'cancel', requestId: cancelId });
     setQuery('');
     setPoetSlug('');
     setBookSlug('');
@@ -387,7 +376,7 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
           <p>حالت جستجو را به «هم‌نشینی در یک اثر» تغییر دهید یا برخی فیلترها را آزاد کنید.</p>
         </div>
       ) : (
-        <div ref={resultsRef}>
+        <div>
           {hits.map((hit, idx) => (
             <article key={`${hit.poemId}-${hit.coupletIndex}-${idx}`} className="search-hit-row">
               <div className="search-hit-meta">
@@ -417,16 +406,41 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
                 </button>
               </div>
 
-              <div className="search-hit-verses">
-                <span className={`hit-hemistich${isProseLikeHemistich(hit.m1) ? ' hemistich-prose' : ''}`}>
-                  {renderHighlighted(hit.m1, query)}
-                </span>
-                {hit.m2 && (
-                  <span className={`hit-hemistich${isProseLikeHemistich(hit.m2) ? ' hemistich-prose' : ''}`}>
-                    {renderHighlighted(hit.m2, query)}
+              {hit.excerpt ? (
+                <div className="search-hit-prose">
+                  {hit.excerpt.lines.map((line, lineIdx) => {
+                    const isMatchLine = lineIdx === hit.excerpt!.matchLineIndex;
+                    const showLeadingEllipsis = lineIdx === 0 && hit.excerpt!.truncatedBefore;
+                    const showTrailingEllipsis =
+                      lineIdx === hit.excerpt!.lines.length - 1 && hit.excerpt!.truncatedAfter;
+                    return (
+                      <p
+                        key={lineIdx}
+                        className={`prose-excerpt-line${isMatchLine ? ' prose-excerpt-match' : ' prose-excerpt-context'}`}
+                      >
+                        {showLeadingEllipsis && (
+                          <span className="prose-excerpt-ellipsis" aria-hidden="true">… </span>
+                        )}
+                        {renderHighlighted(line, query)}
+                        {showTrailingEllipsis && (
+                          <span className="prose-excerpt-ellipsis" aria-hidden="true"> …</span>
+                        )}
+                      </p>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="search-hit-verses">
+                  <span className={`hit-hemistich${isProseLikeHemistich(hit.m1) ? ' hemistich-prose' : ''}`}>
+                    {renderHighlighted(hit.m1, query)}
                   </span>
-                )}
-              </div>
+                  {hit.m2 && (
+                    <span className={`hit-hemistich${isProseLikeHemistich(hit.m2) ? ' hemistich-prose' : ''}`}>
+                      {renderHighlighted(hit.m2, query)}
+                    </span>
+                  )}
+                </div>
+              )}
             </article>
           ))}
         </div>

@@ -5,10 +5,12 @@ import {
   History,
   Loader2,
   MessageSquarePlus,
+  RotateCcw,
   Send,
   Settings2,
   SlidersHorizontal,
   Sparkles,
+  SpellCheck2,
   Trash2,
   UserCheck,
   X,
@@ -22,6 +24,7 @@ import {
   getAssistantProfile,
   listAssistantThreads,
   makeAssistantId,
+  proofreadOrthographyWithAi,
   saveAssistantProfile,
   saveAssistantThread,
   sendAssistantMessage,
@@ -51,8 +54,46 @@ interface AssistantViewProps {
 
 type DrawerTab = 'history' | 'profile';
 
-function renderInlineFormatting(text: string, keyPrefix: string): React.ReactNode[] {
-  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
+type OpenPoemHandler = (
+  poetSlug: string,
+  bookSlug: string | undefined,
+  poemId: string,
+  coupletIndex?: number,
+) => void;
+
+function parsePoemDeepLink(rawHref: string): {
+  poetSlug: string;
+  poemId: string;
+  coupletIndex?: number;
+  normalizedHref: string;
+} | null {
+  const cleaned = rawHref.trim().replace(/^`+|`+$/g, '');
+  const match = cleaned.match(/^#\/poem\/([^/?#\s]+)\/([^/?#\s]+)(?:\?b=(\d+))?$/);
+  if (!match) return null;
+  try {
+    const poetSlug = decodeURIComponent(match[1]);
+    const poemId = decodeURIComponent(match[2]);
+    const coupletIndex = match[3] !== undefined ? Number(match[3]) : undefined;
+    if (!poetSlug || !poemId) return null;
+    return {
+      poetSlug,
+      poemId,
+      coupletIndex,
+      normalizedHref: cleaned,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function renderInlineFormatting(
+  text: string,
+  keyPrefix: string,
+  onOpenPoem?: OpenPoemHandler,
+  poetNameMap?: Record<string, string>,
+): React.ReactNode[] {
+  const tokenRegex =
+    /(\[[^\]\n]+\]\(#\/poem\/[^)\s]+\)|`#\/poem\/[^`\s]+`|#\/poem\/[^\s،؛؟!.)»\]"']+|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
   const parts: React.ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -63,8 +104,68 @@ function renderInlineFormatting(text: string, keyPrefix: string): React.ReactNod
       parts.push(text.slice(lastIndex, match.index));
     }
     const token = match[0];
+
+    const mdLinkMatch = token.match(/^\[([^\]\n]+)\]\((#\/poem\/[^)\s]+)\)$/);
+    if (mdLinkMatch && onOpenPoem) {
+      const label = mdLinkMatch[1];
+      const parsed = parsePoemDeepLink(mdLinkMatch[2]);
+      if (parsed) {
+        parts.push(
+          <a
+            key={`${keyPrefix}-pl-${idx}`}
+            href={parsed.normalizedHref}
+            className="assistant-poem-link"
+            onClick={(e) => {
+              e.preventDefault();
+              onOpenPoem(parsed.poetSlug, undefined, parsed.poemId, parsed.coupletIndex);
+            }}
+          >
+            <BookOpen size={12} aria-hidden="true" />
+            <span>{label}</span>
+          </a>,
+        );
+        lastIndex = match.index + token.length;
+        idx += 1;
+        continue;
+      }
+    }
+
+    const bareParsed = onOpenPoem ? parsePoemDeepLink(token) : null;
+    if (bareParsed && onOpenPoem) {
+      const poetLabel = poetNameMap?.[bareParsed.poetSlug];
+      const displayLabel = poetLabel
+        ? `مشاهدهٔ اثر (${poetLabel})`
+        : 'مشاهدهٔ اثر در گنجینه';
+      parts.push(
+        <a
+          key={`${keyPrefix}-bp-${idx}`}
+          href={bareParsed.normalizedHref}
+          className="assistant-poem-link"
+          onClick={(e) => {
+            e.preventDefault();
+            onOpenPoem(
+              bareParsed.poetSlug,
+              undefined,
+              bareParsed.poemId,
+              bareParsed.coupletIndex,
+            );
+          }}
+        >
+          <BookOpen size={12} aria-hidden="true" />
+          <span>{displayLabel}</span>
+        </a>,
+      );
+      lastIndex = match.index + token.length;
+      idx += 1;
+      continue;
+    }
+
     if (token.startsWith('**') && token.endsWith('**')) {
-      parts.push(<strong key={`${keyPrefix}-b-${idx}`}>{token.slice(2, -2)}</strong>);
+      parts.push(
+        <strong key={`${keyPrefix}-b-${idx}`}>
+          {renderInlineFormatting(token.slice(2, -2), `${keyPrefix}-b-${idx}`, onOpenPoem, poetNameMap)}
+        </strong>,
+      );
     } else if (token.startsWith('`') && token.endsWith('`')) {
       parts.push(
         <code key={`${keyPrefix}-c-${idx}`} className="assistant-rich-code">
@@ -72,7 +173,11 @@ function renderInlineFormatting(text: string, keyPrefix: string): React.ReactNod
         </code>,
       );
     } else if (token.startsWith('*') && token.endsWith('*')) {
-      parts.push(<em key={`${keyPrefix}-i-${idx}`}>{token.slice(1, -1)}</em>);
+      parts.push(
+        <em key={`${keyPrefix}-i-${idx}`}>
+          {renderInlineFormatting(token.slice(1, -1), `${keyPrefix}-i-${idx}`, onOpenPoem, poetNameMap)}
+        </em>,
+      );
     } else {
       parts.push(token);
     }
@@ -86,7 +191,15 @@ function renderInlineFormatting(text: string, keyPrefix: string): React.ReactNod
   return parts;
 }
 
-function FormattedAssistantText({ text }: { text: string }) {
+function FormattedAssistantText({
+  text,
+  onOpenPoem,
+  poetNameMap,
+}: {
+  text: string;
+  onOpenPoem: OpenPoemHandler;
+  poetNameMap: Record<string, string>;
+}) {
   const blocks = useMemo(() => {
     const lines = text.replace(/\r\n/g, '\n').split('\n');
     const out: React.ReactNode[] = [];
@@ -111,7 +224,12 @@ function FormattedAssistantText({ text }: { text: string }) {
       const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
       if (headingMatch) {
         const level = headingMatch[1].length;
-        const content = renderInlineFormatting(headingMatch[2], `h-${blockKey}`);
+        const content = renderInlineFormatting(
+          headingMatch[2],
+          `h-${blockKey}`,
+          onOpenPoem,
+          poetNameMap,
+        );
         if (level <= 2) {
           out.push(
             <h3 key={`h3-${blockKey++}`} className="assistant-rich-h3">
@@ -137,7 +255,7 @@ function FormattedAssistantText({ text }: { text: string }) {
         }
         out.push(
           <blockquote key={`q-${blockKey++}`} className="assistant-rich-quote">
-            {renderInlineFormatting(quoteLines.join('\n'), `q-${blockKey}`)}
+            {renderInlineFormatting(quoteLines.join('\n'), `q-${blockKey}`, onOpenPoem, poetNameMap)}
           </blockquote>,
         );
         continue;
@@ -152,7 +270,9 @@ function FormattedAssistantText({ text }: { text: string }) {
         out.push(
           <ul key={`ul-${blockKey++}`} className="assistant-rich-list">
             {items.map((item, idx) => (
-              <li key={idx}>{renderInlineFormatting(item, `ul-${blockKey}-${idx}`)}</li>
+              <li key={idx}>
+                {renderInlineFormatting(item, `ul-${blockKey}-${idx}`, onOpenPoem, poetNameMap)}
+              </li>
             ))}
           </ul>,
         );
@@ -168,7 +288,9 @@ function FormattedAssistantText({ text }: { text: string }) {
         out.push(
           <ol key={`ol-${blockKey++}`} className="assistant-rich-list">
             {items.map((item, idx) => (
-              <li key={idx}>{renderInlineFormatting(item, `ol-${blockKey}-${idx}`)}</li>
+              <li key={idx}>
+                {renderInlineFormatting(item, `ol-${blockKey}-${idx}`, onOpenPoem, poetNameMap)}
+              </li>
             ))}
           </ol>,
         );
@@ -186,13 +308,13 @@ function FormattedAssistantText({ text }: { text: string }) {
       }
       out.push(
         <p key={`p-${blockKey++}`} className="assistant-rich-p">
-          {renderInlineFormatting(paraLines.join('\n'), `p-${blockKey}`)}
+          {renderInlineFormatting(paraLines.join('\n'), `p-${blockKey}`, onOpenPoem, poetNameMap)}
         </p>,
       );
     }
 
     return out;
-  }, [text]);
+  }, [text, onOpenPoem, poetNameMap]);
 
   return <div className="assistant-rich-body">{blocks}</div>;
 }
@@ -247,6 +369,11 @@ export function AssistantView({
 
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [proofreading, setProofreading] = useState(false);
+  const [proofreadStatus, setProofreadStatus] = useState<{
+    message: string;
+    undoText?: string;
+  } | null>(null);
   const [sendError, setSendError] = useState<{ text: string; missingEndpoint?: boolean } | null>(
     null,
   );
@@ -395,6 +522,7 @@ export function AssistantView({
 
   const handleUseStarter = useCallback((starterText: string) => {
     setInput(starterText);
+    setProofreadStatus(null);
     window.setTimeout(() => {
       const el = textareaRef.current;
       if (el) {
@@ -404,11 +532,40 @@ export function AssistantView({
     }, 10);
   }, []);
 
+  const handleProofreadInput = useCallback(async () => {
+    const raw = input;
+    if (!raw.trim() || proofreading || sending) return;
+
+    setProofreading(true);
+    setProofreadStatus(null);
+    const res = await proofreadOrthographyWithAi(raw, gasConfigured);
+    setProofreading(false);
+
+    if (res.changed) {
+      setInput(res.text);
+      const sourceLabel =
+        res.source === 'ai'
+          ? `ویرایش نگارشی هوشمند (${formatAssistantModelName(res.modelUsed)}) اعمال شد`
+          : res.guardRejected
+            ? 'اصلاح نگارشی قطعی اعمال شد (نگهبان واژه از تغییر واژگان جلوگیری کرد)'
+            : 'اصلاح نگارشی و نیم‌فاصله اعمال شد';
+      setProofreadStatus({
+        message: sourceLabel,
+        undoText: raw,
+      });
+    } else {
+      setProofreadStatus({
+        message: 'نگارش و فاصله‌گذاری متن بدون نیاز به تغییر است.',
+      });
+    }
+  }, [input, proofreading, sending, gasConfigured]);
+
   const handleSend = useCallback(async () => {
     const trimmed = input.trim();
     if (!trimmed || sending) return;
 
     setSendError(null);
+    setProofreadStatus(null);
     const now = Date.now();
     const userMsg: AssistantMessage = {
       id: makeAssistantId('msg'),
@@ -449,6 +606,7 @@ export function AssistantView({
       userProfile: profile,
       poemContext: activeThread.poemContext,
       tasteSummary: profile.shareTasteWithAi ? tastePreview : undefined,
+      manifest,
     });
 
     setSending(false);
@@ -486,7 +644,7 @@ export function AssistantView({
     window.setTimeout(() => {
       streamEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }, 40);
-  }, [input, sending, activeThread, profile, tastePreview, refreshThreads]);
+  }, [input, sending, activeThread, profile, tastePreview, manifest, refreshThreads]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -721,7 +879,11 @@ export function AssistantView({
                 {msg.role === 'user' ? (
                   <p className="assistant-msg-user-text">{msg.text}</p>
                 ) : (
-                  <FormattedAssistantText text={msg.text} />
+                  <FormattedAssistantText
+                    text={msg.text}
+                    onOpenPoem={onOpenPoem}
+                    poetNameMap={poetNameMap}
+                  />
                 )}
               </article>
             ))
@@ -774,7 +936,10 @@ export function AssistantView({
               ref={textareaRef}
               className="assistant-textarea"
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => {
+                setInput(e.target.value);
+                if (proofreadStatus) setProofreadStatus(null);
+              }}
               onKeyDown={handleKeyDown}
               placeholder="پرسش ادبی، بیت مورد نظر یا متن فارسی خود را برای ویرایش و تحلیل بنویسید..."
               rows={2}
@@ -783,20 +948,59 @@ export function AssistantView({
               aria-label="متن پیام به دستیار شخصی"
             />
 
+            {proofreadStatus && (
+              <div className="assistant-proofread-status" role="status">
+                <span>{proofreadStatus.message}</span>
+                {proofreadStatus.undoText !== undefined && (
+                  <button
+                    type="button"
+                    className="assistant-inline-link"
+                    onClick={() => {
+                      setInput(proofreadStatus.undoText ?? '');
+                      setProofreadStatus(null);
+                    }}
+                  >
+                    <RotateCcw
+                      size={12}
+                      style={{ marginInlineEnd: '0.25rem', verticalAlign: '-2px' }}
+                    />
+                    بازگردانی متن پیشین
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className="assistant-composer-foot">
               <span className="assistant-composer-hint">
                 ارسال با Enter · سطر تازه با Shift+Enter
               </span>
 
-              <button
-                type="button"
-                className="editorial-btn editorial-btn-ruby"
-                disabled={!input.trim() || sending}
-                onClick={handleSend}
-              >
-                {sending ? <Loader2 size={14} className="spin-icon" /> : <Send size={14} />}
-                <span>ارسال</span>
-              </button>
+              <div className="assistant-composer-actions">
+                <button
+                  type="button"
+                  className="editorial-btn assistant-btn-compact"
+                  disabled={!input.trim() || proofreading || sending}
+                  onClick={handleProofreadInput}
+                  title="اصلاح نیم‌فاصله، ی/ک فارسی و فاصلهٔ علائم نگارشی بدون تغییر هیچ واژه‌ای"
+                >
+                  {proofreading ? (
+                    <Loader2 size={13} className="spin-icon" />
+                  ) : (
+                    <SpellCheck2 size={13} />
+                  )}
+                  <span>بررسی نگارشی</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="editorial-btn editorial-btn-ruby"
+                  disabled={!input.trim() || sending}
+                  onClick={handleSend}
+                >
+                  {sending ? <Loader2 size={14} className="spin-icon" /> : <Send size={14} />}
+                  <span>ارسال</span>
+                </button>
+              </div>
             </div>
           </div>
         </footer>

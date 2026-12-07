@@ -21,9 +21,25 @@ export default defineConfig({
         scope: './',
       },
       workbox: {
-        // Precache app shell & self-hosted fonts only; corpus JSON shards are cached on demand
-        globPatterns: ['**/*.{js,css,html,woff2}'],
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
+        // Precache only hashed JS/CSS bundles and self-hosted fonts; HTML navigations use NetworkFirst
+        globPatterns: ['**/*.{js,css,woff2}'],
+        navigateFallback: null,
         runtimeCaching: [
+          {
+            urlPattern: ({ request }) => request.mode === 'navigate',
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'poetry-html-navigation',
+              networkTimeoutSeconds: 4,
+              expiration: {
+                maxEntries: 5,
+                maxAgeSeconds: 60 * 60 * 24 * 7,
+              },
+            },
+          },
           {
             urlPattern: /\/data\/(manifest|themes|glossary_core|enrichment_registry)\.json$/i,
             handler: 'StaleWhileRevalidate',

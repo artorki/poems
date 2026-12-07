@@ -340,7 +340,7 @@ export function App() {
       ) : route.view === 'moshaereh' ? (
         <MoshaerehStudio manifest={manifest} onOpenPoem={navigateToPoem} />
       ) : route.view === 'fal' ? (
-        <FalHafezStudio manifest={manifest} onOpenPoem={navigateToPoem} />
+        <FalHafezStudio manifest={manifest} settings={settings} onOpenPoem={navigateToPoem} />
       ) : route.view === 'discover' ? (
         <DiscoveryAtlas manifest={manifest} onOpenPoem={navigateToPoem} />
       ) : route.view === 'kashkool' ? (

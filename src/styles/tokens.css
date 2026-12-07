@@ -51,7 +51,7 @@
   /* Reader Customizable Defaults */
   --reader-font: var(--font-poetry);
   --reader-font-weight: 400;
-  --reader-font-size: 1.5625rem;
+  --reader-font-size: 1.15rem;
   --reader-font-scale: 1;
   --reader-line-height: 2.15;
   --reader-letter-spacing: 0;

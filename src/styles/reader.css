@@ -141,6 +141,12 @@
   color: var(--ink-primary);
 }
 
+.meta-action-link[data-active='true'] {
+  color: var(--accent-ruby);
+  border-bottom-color: var(--accent-ruby-border);
+  font-weight: var(--weight-regular);
+}
+
 /* Keep .meta-pill ONLY for explicit interactive/studio tags if needed */
 .meta-pill {
   display: inline-flex;
@@ -178,7 +184,7 @@
   width: 100%;
   font-family: var(--reader-font);
   font-weight: var(--reader-font-weight);
-  font-size: var(--poem-effective-size, var(--reader-font-size));
+  font-size: var(--reader-font-size);
   line-height: var(--reader-line-height);
   letter-spacing: var(--reader-letter-spacing);
 }
@@ -198,6 +204,22 @@
   padding: 0.4rem 0.5rem;
   border-inline-start: 2px solid transparent;
   transition: background-color var(--transition-tactile), border-color var(--transition-tactile);
+}
+
+.couplet-row[data-ornament='true'] {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 1.15rem;
+}
+
+.couplet-ornament {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.65rem;
+  line-height: 1;
+  color: var(--accent-jade);
+  opacity: 0.45;
+  user-select: none;
 }
 
 .couplet-row:hover,
@@ -238,22 +260,25 @@
   opacity: 1;
 }
 
-/* Strict single-line hemistichs */
+/* Balanced centered hemistichs (single-line when fitting, clean wrap when scaled up) */
 .hemistich {
   margin: 0;
+  max-width: 100%;
   font-family: inherit;
   font-weight: inherit;
+  font-size: inherit;
   line-height: var(--reader-line-height);
   letter-spacing: var(--reader-letter-spacing);
   text-align: center;
-  white-space: nowrap;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: break-word;
   color: var(--ink-primary);
 }
 
 .hemistich-single {
   grid-column: 1 / -1;
   text-align: center;
-  white-space: nowrap;
 }
 
 .hemistich-prose {
@@ -278,6 +303,7 @@
   font-weight: var(--reader-font-weight);
   font-size: var(--reader-font-size);
   line-height: var(--reader-line-height);
+  letter-spacing: var(--reader-letter-spacing);
 }
 
 .freeverse-couplet {
@@ -301,6 +327,11 @@
 
 .freeverse-line {
   margin: 0;
+  font-family: inherit;
+  font-weight: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
 }
 
 /* Inline Couplet Action Bar (centered cleanly under clicked couplet) */
@@ -796,12 +827,15 @@
     padding: 1.5rem 0.75rem 4.5rem;
   }
 
-  .couplets-sheet {
+  .couplets-sheet,
+  .freeverse-sheet {
     gap: 1rem;
+    font-size: calc(clamp(0.85rem, 3.8vw, 1.15rem) * var(--reader-font-scale, 1));
   }
 
   /* Stack both hemistichs cleanly, centered */
-  .couplet-row {
+  .couplet-row,
+  .couplet-row[data-ornament='true'] {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -810,6 +844,11 @@
     padding: 0.7rem 0.35rem;
     border-inline-start: none;
     border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .couplet-ornament {
+    font-size: 0.52rem;
+    opacity: 0.42;
   }
 
   .couplet-margin-num {
@@ -823,7 +862,9 @@
 
   .hemistich:not(.hemistich-prose) {
     text-align: center;
-    white-space: nowrap;
+    white-space: normal;
+    text-wrap: balance;
+    overflow-wrap: break-word;
   }
 
   .reader-footer-nav {

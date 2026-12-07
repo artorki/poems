@@ -392,6 +392,29 @@
   unicode-bidi: isolate;
 }
 
+.assistant-poem-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.08rem 0.48rem;
+  margin-inline: 0.12rem;
+  font-size: 0.88em;
+  font-weight: var(--weight-regular);
+  color: var(--accent-jade);
+  background-color: var(--accent-jade-soft);
+  border: 1px solid var(--accent-jade-border);
+  text-decoration: none;
+  vertical-align: baseline;
+  transition: color var(--transition-tactile), border-color var(--transition-tactile),
+    background-color var(--transition-tactile);
+}
+
+.assistant-poem-link:hover {
+  color: var(--accent-ruby);
+  border-color: var(--accent-ruby-border);
+  background-color: var(--accent-ruby-soft);
+}
+
 .assistant-thinking {
   display: inline-flex;
   align-items: center;
@@ -511,6 +534,26 @@
 .assistant-composer-hint {
   font-size: 0.74rem;
   color: var(--ink-muted);
+}
+
+.assistant-composer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.assistant-proofread-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding: 0.35rem 0.6rem;
+  font-size: var(--text-xs);
+  color: var(--accent-jade);
+  background-color: var(--accent-jade-soft);
+  border: 1px solid var(--accent-jade-border);
 }
 
 /* Collapsible History & Profile Drawer */

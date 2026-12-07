@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, RotateCcw, Sparkles } from 'lucide-react';
-import { useSingleLineSheetFit } from '../hooks/useSingleLineSheetFit';
 import { loadBookPoems } from '../services/corpusService';
 import {
   getGasEndpoint,
   interpretFalHafezWithGas,
   type FalAiResult,
 } from '../services/linguisticService';
-import type { CorpusManifest, PoemRecord } from '../types/corpus';
+import type { CorpusManifest, PoemRecord, ReaderSettings } from '../types/corpus';
 import { isProseLikeHemistich, toPersianDigits } from '../utils/persian';
 
 interface FalHafezStudioProps {
   manifest: CorpusManifest;
+  settings: ReaderSettings;
   onOpenPoem: (poetSlug: string, bookSlug: string, poemId: string, coupletIndex?: number) => void;
 }
 
@@ -53,7 +53,7 @@ function buildHeuristicInterpretation(poem: PoemRecord, shahedIndex: number): st
   return parts.join(' ');
 }
 
-export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
+export function FalHafezStudio({ manifest, settings, onOpenPoem }: FalHafezStudioProps) {
   const [ghazals, setGhazals] = useState<PoemRecord[]>([]);
   const [loadingCorpus, setLoadingCorpus] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -69,17 +69,6 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
   const [aiFalError, setAiFalError] = useState<string>('');
   const [loadingAiFal, setLoadingAiFal] = useState(false);
   const falReqIdRef = useRef(0);
-  const sheetRef = useRef<HTMLDivElement | null>(null);
-
-  useSingleLineSheetFit(
-    sheetRef,
-    {
-      selector: '.hemistich:not(.hemistich-prose)',
-      mode: 'sheet',
-      safetyPx: 10,
-    },
-    [revealed?.poem.id],
-  );
 
   const hafezPoet = manifest.poets.find((p) => p.slug === 'hafez');
   const ghazaliatBook =
@@ -293,18 +282,24 @@ export function FalHafezStudio({ manifest, onOpenPoem }: FalHafezStudioProps) {
             </div>
           </header>
 
-          <div ref={sheetRef} className="couplets-sheet">
+          <div className="couplets-sheet">
             {revealed.poem.couplets.map(([m1, m2], idx) => (
               <div
                 key={idx}
                 className={`couplet-row${idx === revealed.shahedIndex ? ' fal-shahed-row' : ''}`}
+                data-ornament={Boolean(m2 && settings.showCenterOrnament)}
               >
-                <span className="couplet-margin-num" aria-hidden="true">
-                  {toPersianDigits(idx + 1)}
-                </span>
+                {settings.showCoupletNumbers && (
+                  <span className="couplet-margin-num" aria-hidden="true">
+                    {toPersianDigits(idx + 1)}
+                  </span>
+                )}
                 {m2 ? (
                   <>
                     <p className={`hemistich${isProseLikeHemistich(m1) ? ' hemistich-prose' : ''}`}>{m1}</p>
+                    {settings.showCenterOrnament && (
+                      <span className="couplet-ornament" aria-hidden="true">❖</span>
+                    )}
                     <p className={`hemistich${isProseLikeHemistich(m2) ? ' hemistich-prose' : ''}`}>{m2}</p>
                   </>
                 ) : (
