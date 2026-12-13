@@ -72,7 +72,7 @@
 }
 
 .brand-logo-wordmark {
-  fill: var(--ink-primary);
+  fill: var(--accent-jade);
   transition: fill var(--transition-tactile);
 }
 

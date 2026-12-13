@@ -176,7 +176,7 @@ export async function submitCommunityContribution(params: {
       aiModerated: false,
       gasConfigured: false,
       reason:
-        'برای بررسی هوشمند و انتشار عمومی مشارکت‌ها برای همهٔ کاربران، ابتدا نشانی سرور Google Apps Script (GAS) را در بخش «منو ← تنظیمات قلم و سرور GAS» وارد کنید.',
+        'سرویس بررسی هوشمند و ثبت مشارکت‌های عمومی در این نسخه پیکربندی نشده است و در حال حاضر امکان ارسال وجود ندارد.',
     };
   }
 

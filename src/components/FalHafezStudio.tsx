@@ -172,7 +172,7 @@ export function FalHafezStudio({ manifest, settings, onOpenPoem }: FalHafezStudi
     if (res) {
       setAiFal(res);
     } else {
-      setAiFalError('دریافت تعبیر هوشمند از سرور GAS میسر نشد؛ اتصال یا تنظیمات Web App را بررسی کنید.');
+      setAiFalError('دریافت تعبیر هوشمند میسر نشد؛ لطفاً اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.');
     }
   };
 
@@ -339,7 +339,7 @@ export function FalHafezStudio({ manifest, settings, onOpenPoem }: FalHafezStudi
                       </p>
                     )}
                     <span style={{ fontSize: 'var(--text-xs)', color: 'var(--accent-jade)' }}>
-                      {aiFal.cached ? 'تعبیر هوشمند (کش‌شده در شیت)' : 'تعبیر تفصیلی هوشمند (GAS)'}
+                      {aiFal.cached ? 'تعبیر هوشمند (کش‌شده)' : 'تعبیر تفصیلی هوشمند'}
                     </span>
                   </>
                 ) : (
@@ -356,7 +356,7 @@ export function FalHafezStudio({ manifest, settings, onOpenPoem }: FalHafezStudi
                       >
                         <Sparkles size={14} />
                         <span>
-                          {loadingAiFal ? 'در حال دریافت شرح تفصیلی...' : 'دریافت تعبیر تفصیلی هوشمند (GAS)'}
+                          {loadingAiFal ? 'در حال دریافت شرح تفصیلی...' : 'دریافت تعبیر تفصیلی هوشمند'}
                         </span>
                       </button>
                     )}

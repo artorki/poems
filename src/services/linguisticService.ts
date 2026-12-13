@@ -2,8 +2,6 @@ import type { MeterHint } from '../types/corpus';
 import { buildOfflineVisualScansion, type OfflineScansionResult } from '../utils/clientProsody';
 import { normalizePersian } from '../utils/persian';
 
-const GAS_STORAGE_KEY = 'persian-poetry-gas-endpoint-v1';
-
 export interface GlossaryEntry {
   term: string;
   meaning: string;
@@ -37,30 +35,10 @@ interface CoreGlossaryPayload {
 
 let glossaryMapPromise: Promise<Map<string, GlossaryEntry>> | null = null;
 
-/** Read active GAS endpoint (user runtime override -> build-time VITE_GAS_ENDPOINT -> empty). */
+/** Read fixed build-time GAS endpoint (VITE_GAS_ENDPOINT). */
 export function getGasEndpoint(): string {
-  try {
-    const saved = window.localStorage.getItem(GAS_STORAGE_KEY);
-    if (saved !== null) return saved.trim();
-  } catch {
-    // ignore
-  }
   const envUrl = import.meta.env.VITE_GAS_ENDPOINT;
   return typeof envUrl === 'string' ? envUrl.trim() : '';
-}
-
-export function setGasEndpoint(url: string): void {
-  try {
-    const cleaned = url.trim();
-    if (cleaned) {
-      window.localStorage.setItem(GAS_STORAGE_KEY, cleaned);
-    } else {
-      window.localStorage.removeItem(GAS_STORAGE_KEY);
-    }
-    window.dispatchEvent(new Event('gas-endpoint-updated'));
-  } catch {
-    // ignore
-  }
 }
 
 async function loadLocalGlossaryMap(): Promise<Map<string, GlossaryEntry>> {
@@ -124,13 +102,6 @@ async function postToGas<T>(payload: Record<string, unknown>): Promise<T | null>
   } finally {
     window.clearTimeout(timer);
   }
-}
-
-export async function testGasHealth(): Promise<{ ok: boolean; geminiConfigured?: boolean; model?: string }> {
-  const res = await postToGas<{ ok: boolean; geminiConfigured?: boolean; model?: string }>({
-    action: 'health',
-  });
-  return res ?? { ok: false };
 }
 
 /** Look up word meaning: bundled offline glossary first, then optional GAS AI fallback. */
@@ -228,8 +199,9 @@ export async function analyzeCouplet(params: {
     meterName: offlineScansion.meterName,
     arkan: offlineScansion.arkan,
     scansionPattern: offlineScansion.pattern,
-    meaning:
-      'تحلیل عروضی این بیت به‌صورت کاملاً آفلاین بر پایهٔ تقطیع هجایی انجام شده است. برای دریافت شرح روان بیت و استخراج دقیق آرایه‌های ادبی (ایهام، استعاره، تلمیح)، می‌توانید نشانی سرور اختیاری GAS را در بخش صفحه‌آرایی وارد کنید.',
+    meaning: getGasEndpoint()
+      ? 'تحلیل عروضی این بیت به‌صورت آنی و آفلاین بر پایهٔ تقطیع هجایی انجام شده است. برای دریافت شرح روان بیت و استخراج دقیق آرایه‌های ادبی (ایهام، استعاره، تلمیح)، از دکمهٔ تحلیل هوشمند استفاده کنید.'
+      : 'تحلیل عروضی این بیت به‌صورت کاملاً آفلاین بر پایهٔ تقطیع هجایی انجام شده است.',
     devices: offlineDevices,
     source: 'offline',
     offlineScansion,

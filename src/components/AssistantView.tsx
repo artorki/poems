@@ -7,7 +7,6 @@ import {
   MessageSquarePlus,
   RotateCcw,
   Send,
-  Settings2,
   SlidersHorizontal,
   Sparkles,
   SpellCheck2,
@@ -49,7 +48,6 @@ interface AssistantViewProps {
     poemId: string,
     coupletIndex?: number,
   ) => void;
-  onOpenSettings: () => void;
 }
 
 type DrawerTab = 'history' | 'profile';
@@ -358,7 +356,6 @@ export function AssistantView({
   contextLaunchKey = 0,
   onDismissContext,
   onOpenPoem,
-  onOpenSettings,
 }: AssistantViewProps) {
   const [profile, setProfile] = useState<AssistantUserProfile>(() => getAssistantProfile());
   const [threads, setThreads] = useState<AssistantThread[]>([]);
@@ -374,10 +371,8 @@ export function AssistantView({
     message: string;
     undoText?: string;
   } | null>(null);
-  const [sendError, setSendError] = useState<{ text: string; missingEndpoint?: boolean } | null>(
-    null,
-  );
-  const [gasConfigured, setGasConfigured] = useState<boolean>(() => Boolean(getGasEndpoint()));
+  const [sendError, setSendError] = useState<{ text: string } | null>(null);
+  const gasConfigured = Boolean(getGasEndpoint());
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('history');
@@ -398,19 +393,6 @@ export function AssistantView({
     () => getTasteSummaryForAssistant(poetNameMap),
     [poetNameMap],
   );
-
-  // Sync GAS endpoint configuration state when settings change
-  useEffect(() => {
-    const syncGas = () => setGasConfigured(Boolean(getGasEndpoint()));
-    window.addEventListener('gas-endpoint-updated', syncGas);
-    window.addEventListener('focus', syncGas);
-    window.addEventListener('storage', syncGas);
-    return () => {
-      window.removeEventListener('gas-endpoint-updated', syncGas);
-      window.removeEventListener('focus', syncGas);
-      window.removeEventListener('storage', syncGas);
-    };
-  }, []);
 
   // Load persisted threads from IndexedDB on mount
   useEffect(() => {
@@ -614,7 +596,6 @@ export function AssistantView({
     if (!response.ok) {
       setSendError({
         text: response.error,
-        missingEndpoint: response.missingEndpoint,
       });
       return;
     }
@@ -742,25 +723,16 @@ export function AssistantView({
 
       {/* Main Conversational Workspace */}
       <div className="assistant-workspace">
-        {/* Graceful Setup Notice if GAS URL is Missing */}
+        {/* Graceful Notice if GAS URL is Missing in Build */}
         {!gasConfigured && (
           <section className="assistant-setup-notice" role="status">
             <div className="assistant-setup-copy">
-              <h2 className="assistant-setup-title">اتصال اختیاری به سرور هوشمند (GAS) هنوز تنظیم نشده است</h2>
+              <h2 className="assistant-setup-title">سرویس گفت‌وگو با دستیار هوشمند در دسترس نیست</h2>
               <p className="assistant-setup-desc">
-                برای گفت‌وگو با دستیار شخصی ادب پارسی، نشانی وب‌اپ Google Apps Script خود را در
-                بخش «تنظیمات قلم، صفحه‌آرایی و سرور GAS» وارد و ذخیره کنید. پیش از تنظیم نیز
-                می‌توانید نمایهٔ شخصی و تاریخچهٔ گفت‌وگوهای پیشین خود را مدیریت کنید.
+                نشانی سرور پشتیبان در این نسخه پیکربندی نشده است؛ با این حال می‌توانید نمایهٔ شخصی و
+                تاریخچهٔ گفت‌وگوهای پیشین خود را مدیریت کنید.
               </p>
             </div>
-            <button
-              type="button"
-              className="editorial-btn editorial-btn-ruby assistant-btn-compact"
-              onClick={onOpenSettings}
-            >
-              <Settings2 size={14} />
-              <span>تنظیم سرور GAS</span>
-            </button>
           </section>
         )}
 
@@ -899,15 +871,6 @@ export function AssistantView({
           {sendError && (
             <div className="assistant-error-banner" role="alert">
               <span>{sendError.text}</span>
-              {sendError.missingEndpoint && (
-                <button
-                  type="button"
-                  className="editorial-btn editorial-btn-ruby assistant-btn-compact"
-                  onClick={onOpenSettings}
-                >
-                  تنظیم سرور GAS
-                </button>
-              )}
             </div>
           )}
 

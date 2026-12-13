@@ -343,7 +343,6 @@ export function App() {
           contextLaunchKey={assistantLaunchKey}
           onDismissContext={() => setAssistantContext(null)}
           onOpenPoem={navigateToPoem}
-          onOpenSettings={() => setTypoOpen(true)}
         />
       ) : route.view === 'guide' ? (
         <FeaturesGuideView
@@ -568,7 +567,7 @@ export function App() {
                     setTypoOpen(true);
                   }}
                 >
-                  <span>تنظیمات قلم، صفحه‌آرایی و سرور GAS</span>
+                  <span>تنظیمات قلم و صفحه‌آرایی</span>
                   <SlidersHorizontal size={15} />
                 </button>
                 <button

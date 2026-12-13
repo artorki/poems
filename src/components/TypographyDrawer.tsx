@@ -1,10 +1,5 @@
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react';
 import { Moon, RotateCcw, Sun, Trash2, Upload, X } from 'lucide-react';
-import {
-  getGasEndpoint,
-  setGasEndpoint,
-  testGasHealth,
-} from '../services/linguisticService';
 import type { FontFamilyChoice, FontPreset, ReaderSettings } from '../types/corpus';
 import { toPersianDigits } from '../utils/persian';
 
@@ -42,10 +37,6 @@ export function TypographyDrawer({
   onReset,
   onClose,
 }: TypographyDrawerProps) {
-  const [gasUrl, setGasUrl] = useState<string>(() => getGasEndpoint());
-  const [gasStatus, setGasStatus] = useState<string>('');
-  const [testingGas, setTestingGas] = useState(false);
-
   const [systemFontInput, setSystemFontInput] = useState<string>(() =>
     settings.customFontSource === 'system' ? settings.customFontName : '',
   );
@@ -56,8 +47,6 @@ export function TypographyDrawer({
 
   useEffect(() => {
     if (open) {
-      setGasUrl(getGasEndpoint());
-      setGasStatus('');
       setCustomFontStatus('');
       setCustomFontError('');
       setSystemFontInput(settings.customFontSource === 'system' ? settings.customFontName : '');
@@ -123,39 +112,6 @@ export function TypographyDrawer({
     setSystemFontInput('');
     setCustomFontError('');
     setCustomFontStatus('فونت دلخواه پاک شد؛ تا انتخاب مجدد از فونت وزیر استفاده می‌شود.');
-  };
-
-  const handleSaveGas = () => {
-    setGasEndpoint(gasUrl);
-    const activeAfter = getGasEndpoint();
-    setGasStatus(
-      gasUrl.trim()
-        ? 'نشانی سرور ذخیره شد. برای اطمینان «بررسی اتصال» را بزنید.'
-        : activeAfter
-          ? 'نشانی سفارشی حذف شد؛ نشانی پیش‌فرض بیلد فعال است.'
-          : 'حالت کاملاً آفلاین فعال است (بدون وابستگی به سرور خارجی).',
-    );
-  };
-
-  const handleTestGas = async () => {
-    setGasEndpoint(gasUrl);
-    if (!gasUrl.trim()) {
-      setGasStatus('نشانی وارد نشده است؛ برنامه در حالت آفلاین کار می‌کند.');
-      return;
-    }
-    setTestingGas(true);
-    setGasStatus('در حال بررسی اتصال...');
-    const res = await testGasHealth();
-    setTestingGas(false);
-    if (res.ok) {
-      setGasStatus(
-        res.geminiConfigured
-          ? `اتصال برقرار شد (${res.model ?? 'Gemini'}).`
-          : 'اتصال برقرار شد، اما کلید GEMINI_API_KEY در Script Properties تنظیم نشده است.',
-      );
-    } else {
-      setGasStatus('اتصال برقرار نشد. نشانی Web App یا دسترسی Anyone را بررسی کنید.');
-    }
   };
 
   return (
@@ -411,47 +367,6 @@ export function TypographyDrawer({
                 onChange={(e) => onUpdate({ showCenterOrnament: e.target.checked })}
               />
             </label>
-          </div>
-
-          {/* Optional GAS Serverless Backend Configuration */}
-          <div className="control-group">
-            <div className="control-label-row">
-              <label htmlFor="gas-endpoint-input">سرور هوشمند اختیاری (GAS)</label>
-              <span className="control-value">{gasUrl.trim() ? 'تنظیم‌شده' : 'آفلاین'}</span>
-            </div>
-            <input
-              id="gas-endpoint-input"
-              type="url"
-              dir="ltr"
-              className="editorial-input"
-              value={gasUrl}
-              onChange={(e) => setGasUrl(e.target.value)}
-              placeholder="https://script.google.com/macros/s/.../exec"
-            />
-            <div style={{ display: 'flex', gap: '0.45rem' }}>
-              <button
-                type="button"
-                className="editorial-btn"
-                style={{ flex: 1, justifyContent: 'center' }}
-                onClick={handleSaveGas}
-              >
-                ذخیره
-              </button>
-              <button
-                type="button"
-                className="editorial-btn"
-                style={{ flex: 1, justifyContent: 'center' }}
-                disabled={testingGas}
-                onClick={handleTestGas}
-              >
-                بررسی اتصال
-              </button>
-            </div>
-            {gasStatus && (
-              <p style={{ margin: 0, fontSize: '0.76rem', color: 'var(--accent-jade)', lineHeight: 1.7 }}>
-                {gasStatus}
-              </p>
-            )}
           </div>
 
           <button

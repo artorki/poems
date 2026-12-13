@@ -63,7 +63,7 @@ Raw `.epub` archives live in `./raw_epubs/` (gitignored so heavy source files st
 The app runs **100% offline** out of the box. To enable on-demand AI word meanings, deep couplet scansion/rhetorical devices, and Fal-e Hafez commentary with automatic Google Sheets caching:
 
 1. Follow the step-by-step instructions in [`./gas/SETUP.md`](./gas/SETUP.md) to deploy `./gas/Code.gs`.
-2. Either paste your deployed Web App URL into the app's **صفحه‌آرایی (Settings)** drawer at runtime, or set `VITE_GAS_ENDPOINT` in `.env` / GitHub Repository Variables.
+2. Set your deployed Web App URL in `VITE_GAS_ENDPOINT` inside `.env` (for local builds) or GitHub Repository Variables (for GitHub Pages deployment) so all users share the same fixed backend.
 
 ---
 

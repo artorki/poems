@@ -313,7 +313,7 @@ export async function sendAssistantMessage(
       ok: false,
       missingEndpoint: true,
       error:
-        'برای گفت‌وگو با دستیار شخصی، نشانی وب‌اپ Google Apps Script (GAS) هنوز تنظیم نشده است. می‌توانید آن را از بخش «تنظیمات قلم، صفحه‌آرایی و سرور GAS» در منو وارد کنید.',
+        'سرویس گفت‌وگو با دستیار شخصی در این نسخه پیکربندی نشده است و در حال حاضر در دسترس نیست.',
     };
   }
 
@@ -489,7 +489,7 @@ export async function proofreadOrthographyWithAi(
       changed: deterministic.changed,
       source: 'deterministic',
       fallbackNotice: !endpoint && useAi
-        ? 'ویرایش نگارشی به‌صورت آنی و آفلاین انجام شد (سرور GAS تنظیم نشده است).'
+        ? 'ویرایش نگارشی به‌صورت آنی و آفلاین انجام شد.'
         : undefined,
     };
   }

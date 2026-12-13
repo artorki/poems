@@ -27,9 +27,8 @@ The Persian Poetry Web Application works **100% offline** using the bundled loca
 4. Click **Deploy**, authorize the requested Spreadsheet + External Request permissions, and copy the resulting **Web app URL** (`https://script.google.com/macros/s/.../exec`).
 
 ## Step 5: Connect to the Frontend
-Choose either option:
-- **Runtime (per-browser):** Open the app's **صفحه‌آرایی (Settings)** drawer and paste the Web App URL into the **نشانی سرور هوشمند (GAS)** field, then click **بررسی اتصال**.
-- **Build-time (shared default):** Set `VITE_GAS_ENDPOINT=https://script.google.com/macros/s/.../exec` in your local `.env` or GitHub Actions repository variables.
+Set the shared fixed backend URL at build time:
+- **Build-time (shared for all users):** Set `VITE_GAS_ENDPOINT=https://script.google.com/macros/s/.../exec` in your local `.env` or GitHub Actions repository variables (`Settings → Secrets and variables → Actions → Variables`).
 
 ## Automatic Cache Sheets
 On first request, `Code.gs` automatically creates three frozen-header tabs in your bound Google Sheet:

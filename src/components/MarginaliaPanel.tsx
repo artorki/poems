@@ -99,8 +99,8 @@ export function MarginaliaPanel({
               </p>
               <p className="marginalia-muted">
                 {hasGas
-                  ? 'در حال حاضر پاسخی از سرور GAS دریافت نشد.'
-                  : 'برای دریافت معنی بافتی همهٔ واژگان، می‌توانید نشانی اختیاری Google Apps Script را در بخش صفحه‌آرایی تنظیم کنید.'}
+                  ? 'در حال حاضر پاسخی از سرور دریافت نشد.'
+                  : 'برای این واژه در فرهنگ پایهٔ آفلاین مدخلی ثبت نشده است.'}
               </p>
             </div>
           )
@@ -178,7 +178,7 @@ export function MarginaliaPanel({
                 onClick={onRequestAiCouplet}
               >
                 <Sparkles size={14} />
-                <span>دریافت شرح و آرایه با هوش مصنوعی (GAS)</span>
+                <span>دریافت شرح و آرایه با هوش مصنوعی</span>
               </button>
             )}
           </div>
