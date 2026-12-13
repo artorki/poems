@@ -63,7 +63,7 @@ export function PoetsDirectoryView({
     <main className="studio-page">
       <nav className="breadcrumb-trail" aria-label="مسیر" style={{ marginBottom: '1.15rem' }}>
         <button type="button" className="breadcrumb-link" onClick={onNavigateHome}>
-          پیشخوان
+          پیشخان
         </button>
         <ChevronLeft size={14} aria-hidden="true" />
         <span className="breadcrumb-current">دفتر سخنوران</span>

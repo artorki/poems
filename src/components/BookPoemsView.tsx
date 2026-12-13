@@ -66,7 +66,7 @@ export function BookPoemsView({
     <main className="studio-page">
       <nav className="breadcrumb-trail" aria-label="مسیر" style={{ marginBottom: '1.25rem' }}>
         <button type="button" className="breadcrumb-link" onClick={onNavigateHome}>
-          پیشخوان
+          پیشخان
         </button>
         <ChevronLeft size={14} aria-hidden="true" />
         <button

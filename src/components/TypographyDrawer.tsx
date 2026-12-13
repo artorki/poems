@@ -1,20 +1,30 @@
-import { useEffect, useState } from 'react';
-import { Moon, RotateCcw, Sun, X } from 'lucide-react';
+import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react';
+import { Moon, RotateCcw, Sun, Trash2, Upload, X } from 'lucide-react';
 import {
   getGasEndpoint,
   setGasEndpoint,
   testGasHealth,
 } from '../services/linguisticService';
-import type { FontPreset, ReaderSettings } from '../types/corpus';
+import type { FontFamilyChoice, FontPreset, ReaderSettings } from '../types/corpus';
 import { toPersianDigits } from '../utils/persian';
 
 interface TypographyDrawerProps {
   open: boolean;
   settings: ReaderSettings;
+  customFontReady: boolean;
   onUpdate: (patch: Partial<ReaderSettings>) => void;
+  onApplyCustomFontFile: (file: File) => Promise<void>;
+  onApplyCustomSystemFont: (fontName: string) => void;
+  onClearCustomFont: () => Promise<void>;
   onReset: () => void;
   onClose: () => void;
 }
+
+const FONT_FAMILIES: Array<{ id: FontFamilyChoice; label: string }> = [
+  { id: 'vazir', label: 'فونت وزیر' },
+  { id: 'samim', label: 'فونت صمیم' },
+  { id: 'custom', label: 'فونت دلخواه...' },
+];
 
 const FONT_PRESETS: Array<{ id: FontPreset; label: string }> = [
   { id: 'regular', label: 'عادی' },
@@ -24,7 +34,11 @@ const FONT_PRESETS: Array<{ id: FontPreset; label: string }> = [
 export function TypographyDrawer({
   open,
   settings,
+  customFontReady,
   onUpdate,
+  onApplyCustomFontFile,
+  onApplyCustomSystemFont,
+  onClearCustomFont,
   onReset,
   onClose,
 }: TypographyDrawerProps) {
@@ -32,14 +46,84 @@ export function TypographyDrawer({
   const [gasStatus, setGasStatus] = useState<string>('');
   const [testingGas, setTestingGas] = useState(false);
 
+  const [systemFontInput, setSystemFontInput] = useState<string>(() =>
+    settings.customFontSource === 'system' ? settings.customFontName : '',
+  );
+  const [customFontStatus, setCustomFontStatus] = useState<string>('');
+  const [customFontError, setCustomFontError] = useState<string>('');
+  const [loadingCustomFont, setLoadingCustomFont] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   useEffect(() => {
     if (open) {
       setGasUrl(getGasEndpoint());
       setGasStatus('');
+      setCustomFontStatus('');
+      setCustomFontError('');
+      setSystemFontInput(settings.customFontSource === 'system' ? settings.customFontName : '');
     }
-  }, [open]);
+  }, [open, settings.customFontSource, settings.customFontName]);
 
   if (!open) return null;
+
+  const activeFontLabel =
+    settings.fontFamily === 'samim'
+      ? 'صمیم'
+      : settings.fontFamily === 'custom'
+        ? settings.customFontSource === 'file' && customFontReady && settings.customFontName
+          ? settings.customFontName
+          : settings.customFontSource === 'system' && settings.customFontName.trim()
+            ? settings.customFontName.trim()
+            : 'انتخاب‌نشده (وزیر)'
+        : 'وزیرمتن';
+
+  const handleSelectFontFamily = (id: FontFamilyChoice) => {
+    onUpdate({ fontFamily: id });
+    setCustomFontError('');
+    setCustomFontStatus('');
+  };
+
+  const handleCustomFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setLoadingCustomFont(true);
+    setCustomFontError('');
+    setCustomFontStatus('');
+    try {
+      await onApplyCustomFontFile(file);
+      setSystemFontInput('');
+      setCustomFontStatus(`فونت «${file.name}» بارگذاری و روی کل سایت اعمال شد.`);
+    } catch (err) {
+      setCustomFontError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'فایل انتخاب‌شده به‌عنوان فونت معتبر قابل بارگذاری نبود. از فرمت‌های ttf، otf، woff یا woff2 استفاده کنید.',
+      );
+    } finally {
+      setLoadingCustomFont(false);
+    }
+  };
+
+  const handleApplySystemFont = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = systemFontInput.trim();
+    if (!trimmed) {
+      setCustomFontError('نام فونت نصب‌شده در دستگاه را وارد کنید.');
+      return;
+    }
+    setCustomFontError('');
+    onApplyCustomSystemFont(trimmed);
+    setCustomFontStatus(`فونت «${trimmed}» روی سایت اعمال شد.`);
+  };
+
+  const handleClearCustom = async () => {
+    await onClearCustomFont();
+    setSystemFontInput('');
+    setCustomFontError('');
+    setCustomFontStatus('فونت دلخواه پاک شد؛ تا انتخاب مجدد از فونت وزیر استفاده می‌شود.');
+  };
 
   const handleSaveGas = () => {
     setGasEndpoint(gasUrl);
@@ -127,11 +211,129 @@ export function TypographyDrawer({
             </div>
           </div>
 
-          {/* Font Family Preset */}
+          {/* Site Font Family Selector (3 Modes: Vazir / Samim / Custom) */}
           <div className="control-group">
             <div className="control-label-row">
-              <span>سبک قلم</span>
-              <span className="control-value">فونت محلی آفلاین</span>
+              <span>فونت سایت</span>
+              <span className="control-value" title={activeFontLabel}>
+                {activeFontLabel}
+              </span>
+            </div>
+            <div className="segmented-grid segmented-grid-3">
+              {FONT_FAMILIES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="segment-btn"
+                  data-active={settings.fontFamily === item.id}
+                  onClick={() => handleSelectFontFamily(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            {settings.fontFamily === 'custom' && (
+              <div
+                style={{
+                  marginTop: '0.35rem',
+                  padding: '0.65rem',
+                  border: '1px solid var(--border-hairline)',
+                  backgroundColor: 'var(--bg-elevated)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.55rem',
+                }}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2"
+                  className="visually-hidden"
+                  onChange={handleCustomFileChange}
+                />
+                <button
+                  type="button"
+                  className="editorial-btn"
+                  style={{ justifyContent: 'center', width: '100%' }}
+                  disabled={loadingCustomFont}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Upload size={14} />
+                  <span>
+                    {loadingCustomFont
+                      ? 'در حال بارگذاری فونت...'
+                      : 'انتخاب فایل فونت از دستگاه (.ttf / .woff2)'}
+                  </span>
+                </button>
+
+                <form
+                  onSubmit={handleApplySystemFont}
+                  style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}
+                >
+                  <input
+                    type="text"
+                    className="editorial-input"
+                    value={systemFontInput}
+                    onChange={(e) => setSystemFontInput(e.target.value)}
+                    placeholder="یا نام فونت سیستم (مثلاً Tahoma)"
+                    aria-label="نام فونت نصب‌شده در سیستم"
+                    style={{ flex: 1, minWidth: 0 }}
+                  />
+                  <button type="submit" className="editorial-btn">
+                    اعمال
+                  </button>
+                </form>
+
+                {(settings.customFontSource === 'file' || settings.customFontSource === 'system') &&
+                  settings.customFontName && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                        fontSize: '0.75rem',
+                        color: 'var(--ink-secondary)',
+                      }}
+                    >
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        فعال: {settings.customFontName}
+                      </span>
+                      <button
+                        type="button"
+                        className="editorial-btn"
+                        style={{ padding: '0.2rem 0.45rem', fontSize: '0.72rem' }}
+                        onClick={handleClearCustom}
+                        title="حذف فونت دلخواه"
+                      >
+                        <Trash2 size={12} />
+                        حذف
+                      </button>
+                    </div>
+                  )}
+
+                {customFontStatus && (
+                  <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--accent-jade)', lineHeight: 1.65 }}>
+                    {customFontStatus}
+                  </p>
+                )}
+                {customFontError && (
+                  <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--accent-ruby)', lineHeight: 1.65 }}>
+                    {customFontError}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Font Weight Preset */}
+          <div className="control-group">
+            <div className="control-label-row">
+              <span>سبک قلم ابیات</span>
+              <span className="control-value">
+                {settings.fontPreset === 'bold' ? 'ضخیم' : 'عادی'}
+              </span>
             </div>
             <div className="segmented-grid">
               {FONT_PRESETS.map((preset) => (

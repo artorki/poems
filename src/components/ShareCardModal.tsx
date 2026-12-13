@@ -10,15 +10,23 @@ import {
 
 interface ShareCardModalProps {
   subject: ShareCardSubject | null;
+  fontFamily?: string;
   onClose: () => void;
 }
 
-export function ShareCardModal({ subject, onClose }: ShareCardModalProps) {
-  const [layout, setLayout] = useState<ShareCardLayout>('square');
-  const [palette, setPalette] = useState<ShareCardPalette>('paper');
+export function ShareCardModal({ subject, fontFamily = 'Vazirmatn', onClose }: ShareCardModalProps) {
+  const [layout, setLayout] = useState<ShareCardLayout>('story');
+  const [palette, setPalette] = useState<ShareCardPalette>('pomegranate');
+  const [scope, setScope] = useState<'full' | 'couplet'>('full');
   const [fontScale, setFontScale] = useState<number>(1);
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [rendering, setRendering] = useState(false);
+
+  const hasFullShortPoem = Boolean(subject?.fullPoemCouplets && subject.fullPoemCouplets.length === 2);
+
+  useEffect(() => {
+    setScope('full');
+  }, [subject]);
 
   useEffect(() => {
     if (!subject) {
@@ -29,7 +37,11 @@ export function ShareCardModal({ subject, onClose }: ShareCardModalProps) {
     let active = true;
     setPreviewUrl('');
     setRendering(true);
-    renderShareCardDataUrl(subject, layout, palette, fontScale)
+    const resolvedSubject: ShareCardSubject =
+      hasFullShortPoem && scope === 'full'
+        ? { ...subject, couplets: subject.fullPoemCouplets }
+        : subject;
+    renderShareCardDataUrl(resolvedSubject, layout, palette, fontScale, fontFamily)
       .then((url) => {
         if (active) {
           setPreviewUrl(url);
@@ -42,7 +54,7 @@ export function ShareCardModal({ subject, onClose }: ShareCardModalProps) {
     return () => {
       active = false;
     };
-  }, [subject, layout, palette, fontScale]);
+  }, [subject, layout, palette, scope, hasFullShortPoem, fontScale, fontFamily]);
 
   if (!subject) return null;
 
@@ -134,6 +146,32 @@ export function ShareCardModal({ subject, onClose }: ShareCardModalProps) {
               ))}
             </div>
           </div>
+
+          {hasFullShortPoem && (
+            <div className="control-group">
+              <div className="control-label-row">
+                <span>متن روی کارت</span>
+              </div>
+              <div className="segmented-grid">
+                <button
+                  type="button"
+                  className="segment-btn"
+                  data-active={scope === 'full'}
+                  onClick={() => setScope('full')}
+                >
+                  کل شعر (۴ مصراع)
+                </button>
+                <button
+                  type="button"
+                  className="segment-btn"
+                  data-active={scope === 'couplet'}
+                  onClick={() => setScope('couplet')}
+                >
+                  همین بیت (۲ مصراع)
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="control-group">
             <div className="control-label-row">

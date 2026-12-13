@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Menu, Moon, Search, SlidersHorizontal, Sun, X } from 'lucide-react';
 import { AssistantView } from './components/AssistantView';
 import { BookPoemsView } from './components/BookPoemsView';
+import { BrandLogo } from './components/BrandLogo';
 import { CommandPalette } from './components/CommandPalette';
 import { DiscoveryAtlas } from './components/DiscoveryAtlas';
 import { EditorialHome } from './components/EditorialHome';
@@ -32,8 +33,18 @@ export function App() {
     navigateToBook,
     navigateToPoem,
   } = useHashRouter();
-  const { settings, updateSettings, toggleTheme, toggleZenMode, resetSettings } =
-    useReaderSettings();
+  const {
+    settings,
+    activeFontFamily,
+    customFontReady,
+    updateSettings,
+    applyCustomFontFile,
+    applyCustomSystemFont,
+    clearCustomFont,
+    toggleTheme,
+    toggleZenMode,
+    resetSettings,
+  } = useReaderSettings();
 
   const [manifest, setManifest] = useState<CorpusManifest | null>(null);
   const [loading, setLoading] = useState(true);
@@ -55,7 +66,7 @@ export function App() {
         setLoading(false);
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'خطا در بارگذاری فهرست گنجینه');
+        setError(err instanceof Error ? err.message : 'خطا در بارگذاری فهرست ایوان');
         setLoading(false);
       });
   }, []);
@@ -183,8 +194,13 @@ export function App() {
       {/* Clean Editorial Topbar */}
       <header className="editorial-topbar">
         <div className="topbar-inner">
-          <button type="button" className="brand-anchor" onClick={navigateHome}>
-            گنجینهٔ ادب پارسی
+          <button
+            type="button"
+            className="brand-anchor"
+            onClick={navigateHome}
+            aria-label="ایوان — صفحهٔ اصلی"
+          >
+            <BrandLogo variant="header" decorative />
           </button>
 
           {!isReaderView && (
@@ -195,7 +211,7 @@ export function App() {
                 data-active={route.view === 'home'}
                 onClick={navigateHome}
               >
-                پیشخوان
+                پیشخان
               </button>
               <button
                 type="button"
@@ -289,12 +305,12 @@ export function App() {
       {/* Main Route View */}
       {loading ? (
         <main className="editorial-state">
-          <h2>در حال گشودن گنجینهٔ ادب پارسی...</h2>
+          <h2>در حال گشودن ایوان...</h2>
           <p>بارگذاری فهرست سخنوران و نمایه‌های ادبی</p>
         </main>
       ) : error || !manifest ? (
         <main className="editorial-state">
-          <h2>امکان بارگذاری فهرست گنجینه فراهم نشد</h2>
+          <h2>امکان بارگذاری فهرست ایوان فراهم نشد</h2>
           <p>{error ?? 'پروندهٔ manifest.json در دسترس نیست.'}</p>
           <button type="button" className="editorial-btn editorial-btn-ruby" onClick={fetchManifest}>
             تلاش دوباره
@@ -381,7 +397,7 @@ export function App() {
           <h2>صفحهٔ مورد نظر یافت نشد</h2>
           <p>نشانی درخواستی با هیچ‌یک از سخنوران یا کتاب‌های موجود تطابق ندارد.</p>
           <button type="button" className="editorial-btn" onClick={navigateHome}>
-            بازگشت به پیشخوان
+            بازگشت به پیشخان
           </button>
         </main>
       )}
@@ -400,7 +416,7 @@ export function App() {
           data-side="end"
           role="dialog"
           aria-modal="true"
-          aria-label="منوی گنجینه"
+          aria-label="منوی ایوان"
           onClick={() => setMenuOpen(false)}
         >
           <aside className="drawer-panel" onClick={(e) => e.stopPropagation()}>
@@ -428,7 +444,7 @@ export function App() {
                     setMenuOpen(false);
                   }}
                 >
-                  <span>پیشخوان</span>
+                  <span>پیشخان</span>
                 </button>
                 <button
                   type="button"
@@ -578,6 +594,7 @@ export function App() {
       {manifest && (
         <CommandPalette
           open={paletteOpen}
+          prewarm={menuOpen}
           manifest={manifest}
           onClose={() => setPaletteOpen(false)}
           onSelect={handleSearchSelect}
@@ -588,13 +605,21 @@ export function App() {
       <TypographyDrawer
         open={typoOpen}
         settings={settings}
+        customFontReady={customFontReady}
         onUpdate={updateSettings}
+        onApplyCustomFontFile={applyCustomFontFile}
+        onApplyCustomSystemFont={applyCustomSystemFont}
+        onClearCustomFont={clearCustomFont}
         onReset={resetSettings}
         onClose={() => setTypoOpen(false)}
       />
 
       {/* Editorial Share Card Studio Modal */}
-      <ShareCardModal subject={shareSubject} onClose={() => setShareSubject(null)} />
+      <ShareCardModal
+        subject={shareSubject}
+        fontFamily={activeFontFamily}
+        onClose={() => setShareSubject(null)}
+      />
     </div>
   );
 }

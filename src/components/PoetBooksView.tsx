@@ -1,4 +1,6 @@
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ChevronLeft } from 'lucide-react';
+import { loadPoetBio } from '../services/corpusService';
 import type { PoetMeta } from '../types/corpus';
 import { toPersianDigits } from '../utils/persian';
 
@@ -15,11 +17,39 @@ export function PoetBooksView({
   onNavigatePoets,
   onSelectBook,
 }: PoetBooksViewProps) {
+  const [fullBio, setFullBio] = useState<string>('');
+
+  useEffect(() => {
+    let active = true;
+    setFullBio('');
+    loadPoetBio(poet.slug)
+      .then((bio) => {
+        if (active && bio) {
+          setFullBio(bio);
+        }
+      })
+      .catch(() => {
+        // Fallback silently to poet.bio_short from manifest.json
+      });
+    return () => {
+      active = false;
+    };
+  }, [poet.slug]);
+
+  const bioParagraphs = useMemo(() => {
+    const text = (fullBio || poet.bio_short || '').trim();
+    if (!text) return [];
+    return text
+      .split(/\n+/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+  }, [fullBio, poet.bio_short]);
+
   return (
     <main className="studio-page">
       <nav className="breadcrumb-trail" aria-label="مسیر" style={{ marginBottom: '1.25rem' }}>
         <button type="button" className="breadcrumb-link" onClick={onNavigateHome}>
-          پیشخوان
+          پیشخان
         </button>
         <ChevronLeft size={14} aria-hidden="true" />
         <button type="button" className="breadcrumb-link" onClick={onNavigatePoets}>
@@ -33,7 +63,15 @@ export function PoetBooksView({
         <div>
           <div className="masthead-kicker">{poet.era}</div>
           <h1 className="studio-title">{poet.name}</h1>
-          {poet.bio_short && <p className="studio-desc">{poet.bio_short}</p>}
+          {bioParagraphs.length > 0 && (
+            <div className="poet-bio-block">
+              {bioParagraphs.map((para, idx) => (
+                <p key={idx} className="studio-desc poet-bio-paragraph">
+                  {para}
+                </p>
+              ))}
+            </div>
+          )}
         </div>
         <div style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-muted)', whiteSpace: 'nowrap' }}>
           {toPersianDigits(poet.books.length)} کتاب · {toPersianDigits(poet.poem_count)} اثر ·{' '}

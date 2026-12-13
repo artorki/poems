@@ -38,6 +38,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from prosody_engine import estimate_meter
 from reclassify_themes import WEIGHTED_THEMES, classify_poem_themes
+from normalize_corpus_typography import normalize_line
 
 warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 
@@ -78,11 +79,11 @@ PERSIAN_TO_ASCII_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
 
 
 def clean_display_text(text: str) -> str:
-    """Preserve original Persian punctuation & diacritics while cleaning layout noise."""
+    """Clean layout noise and apply deterministic Persian punctuation & typographic normalization."""
     t = text.replace("\xa0", " ").replace("\ufeff", "")
     t = BIDI_CONTROL_RE.sub("", t)
     t = WHITESPACE_RE.sub(" ", t).strip()
-    return t
+    return normalize_line(t)
 
 
 def normalize_persian(text: str, unify_alef: bool = True) -> str:
@@ -94,6 +95,7 @@ def normalize_persian(text: str, unify_alef: bool = True) -> str:
       - Normalize ZWNJ (نیم‌فاصله) around whitespace
     """
     t = text.replace("\xa0", " ").replace("\ufeff", "")
+    t = re.sub(r"[\u200b\u200e\u200f]", "\u200c", t)
     t = DIACRITICS_RE.sub("", t)
     t = (
         t.replace("ي", "ی")
@@ -1339,6 +1341,9 @@ def build_corpus() -> None:
         json.dumps(themes_payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     )
 
+    # Write compact sharded poem metadata index for fast Search Studio facet/rhyme filtering
+    build_meta_search_index(manifest_poets)
+
     # Write Root Manifest (/public/data/manifest.json)
     manifest_payload = {
         "version": "1.0.0",
@@ -1748,6 +1753,9 @@ def merge_missing_epubs(missing_dir: Path = MISSING_EPUBS_DIR, workers: int = 0)
         json.dumps(themes_payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     )
 
+    # Write compact sharded poem metadata index for fast Search Studio facet/rhyme filtering
+    build_meta_search_index(all_poets)
+
     # Write Updated Root Manifest
     manifest_payload = {
         "version": "1.0.0",
@@ -1780,6 +1788,109 @@ def merge_missing_epubs(missing_dir: Path = MISSING_EPUBS_DIR, workers: int = 0)
         print(f"    - {fn}: {reason}")
 
 
+def build_meta_search_index(all_poets: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Build a compact sharded poem metadata index (`search/meta_index_partN.json`)
+    from on-disk poet chunks so Search Studio can evaluate form/meter/theme/rhyme
+    filters in milliseconds without scanning 500+ MB of full book chunks.
+    """
+    search_dir = OUTPUT_DATA_DIR / "search"
+    search_dir.mkdir(parents=True, exist_ok=True)
+    for old_meta in search_dir.glob("meta_index*.json"):
+        old_meta.unlink()
+
+    forms: List[str] = []
+    form_map: Dict[str, int] = {}
+    meters: List[str] = []
+    meter_map: Dict[str, int] = {}
+    themes: List[str] = []
+    theme_map: Dict[str, int] = {}
+    items: List[List[Any]] = []
+
+    for poet_idx, poet_meta in enumerate(all_poets):
+        for book_idx, book in enumerate(poet_meta.get("books", [])):
+            for chunk_idx, ch in enumerate(book.get("chunks", [])):
+                chunk_path = OUTPUT_DATA_DIR / ch["file"]
+                if not chunk_path.exists():
+                    continue
+                payload = json.loads(chunk_path.read_text("utf-8"))
+                for poem in payload.get("poems", []):
+                    form_name = poem.get("form") or "غزل"
+                    fi = form_map.get(form_name)
+                    if fi is None:
+                        fi = len(forms)
+                        forms.append(form_name)
+                        form_map[form_name] = fi
+
+                    meter_name = (poem.get("meter_hint") or {}).get("meter_name") or ""
+                    mi = -1
+                    if meter_name:
+                        mi = meter_map.get(meter_name)
+                        if mi is None:
+                            mi = len(meters)
+                            meters.append(meter_name)
+                            meter_map[meter_name] = mi
+
+                    theme_mask = 0
+                    for tname in poem.get("themes", []):
+                        ti = theme_map.get(tname)
+                        if ti is None:
+                            ti = len(themes)
+                            themes.append(tname)
+                            theme_map[tname] = ti
+                        theme_mask |= 1 << ti
+
+                    items.append(
+                        [
+                            poem["id"],
+                            poet_idx,
+                            book_idx,
+                            chunk_idx,
+                            fi,
+                            mi,
+                            theme_mask,
+                            poem.get("radif") or "",
+                            poem.get("qafieh") or "",
+                        ]
+                    )
+
+    header_bytes = len(
+        json.dumps(
+            {"forms": forms, "meters": meters, "themes": themes},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    )
+    meta_chunks = write_sharded_list(
+        items,
+        search_dir,
+        "meta_index",
+        wrapper_fn=lambda chunk, part, total: {
+            "part": part,
+            "total_parts": total,
+            "forms": forms,
+            "meters": meters,
+            "themes": themes,
+            "items": chunk,
+        },
+        max_bytes=MAX_CHUNK_BYTES - header_bytes - 128,
+    )
+    # Normalize single-part edge case so meta_index_part1.json always exists
+    single_path = search_dir / "meta_index.json"
+    if single_path.exists():
+        part1_path = search_dir / "meta_index_part1.json"
+        single_path.replace(part1_path)
+        if meta_chunks:
+            meta_chunks[0]["file"] = "meta_index_part1.json"
+
+    total_meta_bytes = sum(cm["size_bytes"] for cm in meta_chunks)
+    print(
+        f"  Meta search index: {len(items):,} poems across {len(meta_chunks)} shard(s) "
+        f"({total_meta_bytes / (1024 * 1024):.2f} MB)"
+    )
+    return meta_chunks
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Persian Poetry Corpus ETL & Incremental Merge Pipeline"
@@ -1795,6 +1906,11 @@ def main() -> None:
         help="Rebuild the entire corpus from scratch using ./raw_epubs/.",
     )
     parser.add_argument(
+        "--build-meta-index",
+        action="store_true",
+        help="Rebuild only search/meta_index_partN.json from existing ./public/data/manifest.json and chunks.",
+    )
+    parser.add_argument(
         "--workers",
         type=int,
         default=0,
@@ -1802,7 +1918,11 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    if args.full_rebuild:
+    if args.build_meta_index:
+        manifest_path = OUTPUT_DATA_DIR / "manifest.json"
+        manifest = json.loads(manifest_path.read_text("utf-8"))
+        build_meta_search_index(manifest.get("poets", []))
+    elif args.full_rebuild:
         build_corpus()
     elif args.merge_missing or (not RAW_EPUBS_DIR.exists() and MISSING_EPUBS_DIR.exists()):
         merge_missing_epubs(MISSING_EPUBS_DIR, workers=args.workers)

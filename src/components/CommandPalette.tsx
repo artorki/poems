@@ -5,12 +5,13 @@ import { includesPersianLoose, normalizePersian, toPersianDigits } from '../util
 
 interface CommandPaletteProps {
   open: boolean;
+  prewarm?: boolean;
   manifest: CorpusManifest;
   onClose: () => void;
   onSelect: (item: SearchResultItem) => void;
 }
 
-export function CommandPalette({ open, manifest, onClose, onSelect }: CommandPaletteProps) {
+export function CommandPalette({ open, prewarm = false, manifest, onClose, onSelect }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [poemResults, setPoemResults] = useState<SearchResultItem[]>([]);
   const [isSearchingPoems, setIsSearchingPoems] = useState(false);
@@ -20,9 +21,9 @@ export function CommandPalette({ open, manifest, onClose, onSelect }: CommandPal
   const workerRef = useRef<Worker | null>(null);
   const reqIdRef = useRef(0);
 
-  // Initialize search Web Worker once when Command Palette is first opened
+  // Initialize search Web Worker once when Command Palette is opened or prewarmed
   useEffect(() => {
-    if (!open || workerRef.current) return;
+    if ((!open && !prewarm) || workerRef.current) return;
 
     try {
       const worker = new Worker(new URL('../workers/searchWorker.ts', import.meta.url), {
@@ -58,7 +59,7 @@ export function CommandPalette({ open, manifest, onClose, onSelect }: CommandPal
     } catch {
       workerRef.current = null;
     }
-  }, [open, manifest]);
+  }, [open, prewarm, manifest]);
 
   // Terminate worker cleanly on unmount
   useEffect(() => {
@@ -124,8 +125,9 @@ export function CommandPalette({ open, manifest, onClose, onSelect }: CommandPal
         requestId: nextReqId,
         query: trimmed,
         limit: 20,
+        phase2DelayMs: 160,
       });
-    }, 90);
+    }, 50);
 
     return () => window.clearTimeout(timer);
   }, [open, query]);
@@ -175,7 +177,7 @@ export function CommandPalette({ open, manifest, onClose, onSelect }: CommandPal
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="جستجوی سریع در گنجینهٔ ادب پارسی"
+      aria-label="جستجوی سریع در ایوان"
       onClick={onClose}
     >
       <div className="command-dialog" onClick={(e) => e.stopPropagation()}>

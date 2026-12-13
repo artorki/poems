@@ -5,6 +5,7 @@ import type {
   GlobalSearchShardPayload,
   MoshaerehLetterPayload,
   PoemRecord,
+  PoetBioPayload,
   PoetMeta,
   ThemesCatalogPayload,
 } from '../types/corpus';
@@ -16,6 +17,7 @@ let themesPromise: Promise<ThemesCatalogPayload> | null = null;
 const chunkCache = new Map<string, Promise<BookChunkPayload>>();
 const bookPoemsCache = new Map<string, Promise<PoemRecord[]>>();
 const moshaerehCache = new Map<string, Promise<MoshaerehLetterPayload>>();
+const poetBioCache = new Map<string, Promise<string>>();
 
 async function fetchJson<T>(relativePath: string): Promise<T> {
   const url = `${DATA_ROOT}/${relativePath.replace(/^\/+/, '')}`;
@@ -199,4 +201,20 @@ export async function loadRandomDiscovery(
 /** Load a global search shard by relative path. */
 export function loadGlobalSearchShard(shardFile: string): Promise<GlobalSearchShardPayload> {
   return fetchJson<GlobalSearchShardPayload>(shardFile);
+}
+
+/** Load and cache a poet's full biography from /public/data/poets/{slug}/bio.json. */
+export function loadPoetBio(poetSlug: string): Promise<string> {
+  const existing = poetBioCache.get(poetSlug);
+  if (existing) return existing;
+
+  const promise = fetchJson<PoetBioPayload>(`poets/${encodeURIComponent(poetSlug)}/bio.json`)
+    .then((payload) => (payload.bio ?? '').trim())
+    .catch((err) => {
+      poetBioCache.delete(poetSlug);
+      throw err;
+    });
+
+  poetBioCache.set(poetSlug, promise);
+  return promise;
 }

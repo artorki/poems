@@ -15,24 +15,29 @@ This document records the canonical workspace state established in **Phase 0 (Wo
 
 ## Local Font System (`./src/styles/fonts.css`)
 
-All font files are stored in `./public/fonts/` in web-safe `.woff2` format:
+All font files are stored in `./public/fonts/` in `.ttf` format:
 
 | Font Family | File | Weight | Style | Format |
 | :--- | :--- | :--- | :--- | :--- |
-| `Pelak` | `/fonts/Pelak-Thin.woff2` | `100` | `normal` | `woff2` |
-| `Pelak` | `/fonts/Pelak-light.woff2` | `300` | `normal` | `woff2` |
-| `Pelak` | `/fonts/Pelak-Regular.woff2` | `400` | `normal` | `woff2` |
-| `Pelak` | `/fonts/Pelak-Medium.woff2` | `500` | `normal` | `woff2` |
-| `Pelak` | `/fonts/Pelak-SemiBold.woff2` | `600` | `normal` | `woff2` |
-| `Pelak` | `/fonts/Pelak-Bold.woff2` | `700` | `normal` | `woff2` |
-| `Pelak` | `/fonts/Pelak-ExtraBold.woff2` | `800` | `normal` | `woff2` |
-| `Pelak` | `/fonts/Pelak-Black.woff2` | `900` | `normal` | `woff2` |
+| `Vazirmatn` | `/fonts/Vazirmatn-Thin.ttf` | `100` | `normal` | `truetype` |
+| `Vazirmatn` | `/fonts/Vazirmatn-ExtraLight.ttf` | `200` | `normal` | `truetype` |
+| `Vazirmatn` | `/fonts/Vazirmatn-Light.ttf` | `300` | `normal` | `truetype` |
+| `Vazirmatn` | `/fonts/Vazirmatn-Regular.ttf` | `400` | `normal` | `truetype` |
+| `Vazirmatn` | `/fonts/Vazirmatn-Medium.ttf` | `500` | `normal` | `truetype` |
+| `Vazirmatn` | `/fonts/Vazirmatn-SemiBold.ttf` | `600` | `normal` | `truetype` |
+| `Vazirmatn` | `/fonts/Vazirmatn-Bold.ttf` | `700` | `normal` | `truetype` |
+| `Vazirmatn` | `/fonts/Vazirmatn-ExtraBold.ttf` | `800` | `normal` | `truetype` |
+| `Vazirmatn` | `/fonts/Vazirmatn-Black.ttf` | `900` | `normal` | `truetype` |
+| `Samim` | `/fonts/Samim.ttf` | `400` | `normal` | `truetype` |
+| `Samim` | `/fonts/Samim-Medium.ttf` | `500` | `normal` | `truetype` |
+| `Samim` | `/fonts/Samim-Bold.ttf` | `700` | `normal` | `truetype` |
 
 ### Semantic CSS Variables
 
-- `--font-ui`: `'Pelak', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif` — Interface controls, navigation, and metadata.
-- `--font-poetry`: `'Pelak', Georgia, 'Times New Roman', serif` — Classical/editorial literary Persian couplets and reading views.
-- `--font-display`: `var(--font-poetry)` — Titles, seals, and headers (mapped to `--font-poetry` since one local family is currently installed; use `font-weight: 700` or `900` for monumental display hierarchy).
+- `--font-active-family`: Dynamic active font family (`'Vazirmatn'`, `'Samim'`, or user-selected custom font).
+- `--font-ui`: `var(--font-active-family), 'Vazirmatn', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif` — Interface controls, navigation, and metadata.
+- `--font-poetry`: `var(--font-active-family), 'Vazirmatn', Georgia, 'Times New Roman', serif` — Classical/editorial literary Persian couplets and reading views.
+- `--font-display`: `var(--font-poetry)` — Titles, seals, and headers.
 
 ---
 
@@ -93,7 +98,7 @@ Total `.epub` collections organized: **47**
 ## Directory Architecture
 
 - `./raw_epubs/` — 47 raw Persian poetry `.epub` source files (gitignored)
-- `./public/fonts/` — Self-hosted `.woff2` fonts (`Pelak` 100/300/400/500/600/700/800/900)
+- `./public/fonts/` — Self-hosted `.ttf` fonts (`Vazirmatn` 100–900 and `Samim` 400/500/700)
 - `./public/data/` — Target directory for static JSON corpus generated in Phase 1
 - `./scripts/` — Python ETL & prosody pipeline (`requirements.txt` configured)
 - `./gas/` — Google Apps Script optional backend (Phase 4)

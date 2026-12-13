@@ -13,6 +13,7 @@ import {
 import {
   getPoemEnrichments,
   isSafeHttpUrl,
+  isSafeMediaUrl,
   type ContributionKind,
   type PoemCorrectionRecord,
   type PoemManuscriptRecord,
@@ -250,33 +251,53 @@ export function PoemSupplementarySection({
           ) : (
             <>
               <div className="enrichment-list">
-                {songs.map((s) => (
-                  <article key={s.id} className="similar-item">
-                    <div className="similar-item-top">
-                      <div>
-                        <strong style={{ color: 'var(--ink-primary)' }}>{s.title}</strong>
-                        <span className="meta-sep"> · </span>
-                        <span>خواننده: {s.vocalist}</span>
-                        {s.album && <span> · آلبوم {s.album}</span>}
-                        {s.year && <span> ({toPersianDigits(s.year)})</span>}
+                {songs.map((s) => {
+                  const hasUrl = Boolean(s.platformUrl && isSafeHttpUrl(s.platformUrl));
+                  const platformLabel = s.platformUrl?.includes('open.spotify.com')
+                    ? 'اسپاتیفای'
+                    : s.platformUrl?.includes('soundcloud.com')
+                      ? 'ساندکلود'
+                      : 'شنیدن';
+
+                  const content = (
+                    <>
+                      <div className="similar-item-top">
+                        <div>
+                          <strong style={{ color: 'var(--ink-primary)' }}>{s.title}</strong>
+                          <span className="meta-sep"> · </span>
+                          <span>خواننده: {s.vocalist}</span>
+                          {s.album && <span> · آلبوم: {s.album}</span>}
+                          {s.year && <span> ({toPersianDigits(s.year)})</span>}
+                        </div>
+                        {hasUrl && (
+                          <span className="editorial-btn">
+                            <span>{platformLabel}</span>
+                            <ExternalLink size={13} />
+                          </span>
+                        )}
                       </div>
-                      {s.platformUrl && isSafeHttpUrl(s.platformUrl) && (
-                        <a
-                          href={s.platformUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="editorial-btn"
-                        >
-                          <span>شنیدن</span>
-                          <ExternalLink size={13} />
-                        </a>
+                      {s.authorName && (
+                        <div className="similar-reasons">ارسال‌شده توسط: {s.authorName}</div>
                       )}
-                    </div>
-                    {s.authorName && (
-                      <div className="similar-reasons">ارسال‌شده توسط: {s.authorName}</div>
-                    )}
-                  </article>
-                ))}
+                    </>
+                  );
+
+                  return hasUrl ? (
+                    <a
+                      key={s.id}
+                      href={s.platformUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="similar-item song-link-item"
+                    >
+                      {content}
+                    </a>
+                  ) : (
+                    <article key={s.id} className="similar-item">
+                      {content}
+                    </article>
+                  );
+                })}
               </div>
               <div style={{ marginTop: '1rem' }}>
                 <button
@@ -316,7 +337,7 @@ export function PoemSupplementarySection({
             <>
               <div className="manuscripts-grid">
                 {manuscripts
-                  .filter((ms) => isSafeHttpUrl(ms.imageUrl))
+                  .filter((ms) => isSafeMediaUrl(ms.imageUrl))
                   .map((ms) => (
                   <figure key={ms.id} className="manuscript-card">
                     <button
@@ -334,6 +355,7 @@ export function PoemSupplementarySection({
                       <strong>{ms.title}</strong>
                       <span>
                         {ms.library}
+                        {ms.century ? ` · ${ms.century}` : ''}
                         {ms.catalogRef ? ` · ${ms.catalogRef}` : ''}
                       </span>
                     </figcaption>
@@ -425,7 +447,7 @@ export function PoemSupplementarySection({
       )}
 
       {/* Manuscript Lightbox Zoom Modal */}
-      {zoomedMs && isSafeHttpUrl(zoomedMs.imageUrl) && (
+      {zoomedMs && isSafeMediaUrl(zoomedMs.imageUrl) && (
         <div
           className="modal-backdrop"
           role="dialog"
@@ -439,17 +461,31 @@ export function PoemSupplementarySection({
                 <h3 className="drawer-title">{zoomedMs.title}</h3>
                 <span style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-muted)' }}>
                   {zoomedMs.library}
+                  {zoomedMs.century ? ` · ${zoomedMs.century}` : ''}
                   {zoomedMs.catalogRef ? ` · ${zoomedMs.catalogRef}` : ''}
                 </span>
               </div>
-              <button
-                type="button"
-                className="editorial-btn"
-                onClick={() => setZoomedMs(null)}
-                aria-label="بستن بزرگ‌نمایی"
-              >
-                <X size={15} />
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                {zoomedMs.sourceUrl && isSafeHttpUrl(zoomedMs.sourceUrl) && (
+                  <a
+                    href={zoomedMs.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="editorial-btn"
+                  >
+                    <span>گنجینهٔ گنجور</span>
+                    <ExternalLink size={13} />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  className="editorial-btn"
+                  onClick={() => setZoomedMs(null)}
+                  aria-label="بستن بزرگ‌نمایی"
+                >
+                  <X size={15} />
+                </button>
+              </div>
             </header>
             <div className="manuscript-lightbox-body">
               <img src={zoomedMs.imageUrl} alt={zoomedMs.title} />

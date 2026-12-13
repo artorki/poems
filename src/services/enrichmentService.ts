@@ -76,6 +76,14 @@ export function isSafeHttpUrl(url: string | undefined | null): boolean {
   return /^https?:\/\/[^\s"'<>]+$/i.test(url.trim());
 }
 
+/** Accept safe external HTTP(S) URLs or bundled local manuscript assets under `./manuscripts/`. */
+export function isSafeMediaUrl(url: string | undefined | null): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (isSafeHttpUrl(trimmed)) return true;
+  return /^\.?\/?manuscripts\/[a-zA-Z0-9._/-]+$/.test(trimmed) && !trimmed.includes('..');
+}
+
 function loadStaticRegistry(): Promise<EnrichmentRegistryPayload> {
   if (!registryPromise) {
     registryPromise = fetch('./data/enrichment_registry.json')

@@ -25,6 +25,11 @@ export interface PoetMeta {
   books: BookMeta[];
 }
 
+export interface PoetBioPayload {
+  slug: string;
+  bio: string;
+}
+
 export interface MoshaerehLetterMeta {
   file: string;
   starts_indexed: number;
@@ -225,13 +230,22 @@ export interface ShareCardSubject {
   coupletIndex: number;
   m1: string;
   m2: string;
+  /** Optional explicit couplets to render (e.g., 2 couplets for رباعی/دوبیتی). */
+  couplets?: Couplet[];
+  /** Optional full short-poem couplets when opened from a single-couplet toolbar. */
+  fullPoemCouplets?: Couplet[];
 }
 
 export type ThemeMode = 'paper' | 'night';
 export type FontPreset = 'regular' | 'bold';
+export type FontFamilyChoice = 'vazir' | 'samim' | 'custom';
+export type CustomFontSource = 'file' | 'system' | '';
 
 export interface ReaderSettings {
   theme: ThemeMode;
+  fontFamily: FontFamilyChoice;
+  customFontSource: CustomFontSource;
+  customFontName: string;
   fontPreset: FontPreset;
   fontSize: number;      // rem (0.85 - 1.65)
   lineHeight: number;    // unitless (1.7 - 2.6)

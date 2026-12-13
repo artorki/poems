@@ -1,6 +1,186 @@
 import type { Couplet, ProseExcerpt } from '../types/corpus';
 import { normalizePersian } from './persian';
 
+export interface PreparedSearchNeedle {
+  needleNorm: string;
+  nSpaced: string;
+  nCompact: string;
+  variants: string[];
+  length: number;
+  half: number;
+  left: string;
+  rightStart: number;
+  right: string;
+  midStart: number;
+  midLen: number;
+  mid: string;
+}
+
+function matchCompactForward(seg: string, segIdx: number, needle: string, nStart: number): boolean {
+  let si = segIdx;
+  let ni = nStart;
+  const sLen = seg.length;
+  const nLen = needle.length;
+  while (ni < nLen && si < sLen) {
+    const ch = seg.charCodeAt(si);
+    if (ch === 32 || ch === 0x200c) {
+      si++;
+      continue;
+    }
+    if (ch !== needle.charCodeAt(ni)) return false;
+    si++;
+    ni++;
+  }
+  return ni === nLen;
+}
+
+function matchCompactBackward(seg: string, segIdx: number, needle: string, nEnd: number): boolean {
+  let si = segIdx - 1;
+  let ni = nEnd - 1;
+  while (ni >= 0 && si >= 0) {
+    const ch = seg.charCodeAt(si);
+    if (ch === 32 || ch === 0x200c) {
+      si--;
+      continue;
+    }
+    if (ch !== needle.charCodeAt(ni)) return false;
+    si--;
+    ni--;
+  }
+  return ni < 0;
+}
+
+/**
+ * Precompile needle variants and anchor slices ONCE per query token so hot loops
+ * across 140k+ poems perform zero regexes and zero string allocations on misses.
+ */
+export function prepareSearchNeedle(needleNorm: string): PreparedSearchNeedle {
+  const nSpaced = needleNorm.replace(/\u200c/g, ' ').replace(/\s+/g, ' ').trim();
+  const nCompact = needleNorm.replace(/[\u200c\s]+/g, '');
+  const variants: string[] = [];
+  if (needleNorm) variants.push(needleNorm);
+  if (nSpaced && nSpaced !== needleNorm) variants.push(nSpaced);
+  if (nCompact && nCompact !== needleNorm && nCompact !== nSpaced) variants.push(nCompact);
+
+  const length = nCompact.length;
+  if (length === 2) {
+    variants.push(`${nCompact[0]} ${nCompact[1]}`);
+    variants.push(`${nCompact[0]}\u200c${nCompact[1]}`);
+  }
+
+  const half = length >= 3 ? Math.ceil(length / 2) : 0;
+  const left = half ? nCompact.slice(0, half) : '';
+  const rightStart = half ? length - half : 0;
+  const right = half ? nCompact.slice(rightStart) : '';
+
+  const midStart = length >= 6 ? Math.floor(length / 3) : 0;
+  const midLen = length >= 6 ? Math.ceil(length / 3) : 0;
+  const mid = midLen ? nCompact.slice(midStart, midStart + midLen) : '';
+
+  return {
+    needleNorm,
+    nSpaced,
+    nCompact,
+    variants,
+    length,
+    half,
+    left,
+    rightStart,
+    right,
+    midStart,
+    midLen,
+    mid,
+  };
+}
+
+/**
+ * Zero-allocation ZWNJ/space-tolerant substring match on pre-normalized text.
+ */
+export function fastMatchPreNormalized(segNorm: string, prep: PreparedSearchNeedle): boolean {
+  if (!segNorm || !prep.nCompact) return false;
+  for (let i = 0; i < prep.variants.length; i++) {
+    if (segNorm.includes(prep.variants[i])) return true;
+  }
+  if (prep.length < 3) return false;
+
+  let pos = segNorm.indexOf(prep.left);
+  while (pos !== -1) {
+    if (matchCompactForward(segNorm, pos + prep.half, prep.nCompact, prep.half)) {
+      return true;
+    }
+    pos = segNorm.indexOf(prep.left, pos + 1);
+  }
+
+  pos = segNorm.indexOf(prep.right);
+  while (pos !== -1) {
+    if (matchCompactBackward(segNorm, pos, prep.nCompact, prep.rightStart)) {
+      return true;
+    }
+    pos = segNorm.indexOf(prep.right, pos + 1);
+  }
+
+  if (prep.mid) {
+    pos = segNorm.indexOf(prep.mid);
+    while (pos !== -1) {
+      if (
+        matchCompactBackward(segNorm, pos, prep.nCompact, prep.midStart) &&
+        matchCompactForward(segNorm, pos + prep.midLen, prep.nCompact, prep.midStart + prep.midLen)
+      ) {
+        return true;
+      }
+      pos = segNorm.indexOf(prep.mid, pos + 1);
+    }
+  }
+
+  return false;
+}
+
+/** Fast Alef unification for already-normalized global_index strings. */
+export function fastUnifyAlef(text: string): string {
+  return text.includes('آ') ? text.replace(/آ/g, 'ا') : text;
+}
+
+/** Priority order for canonical/high-interest poets so top results surface immediately. */
+export const PRIORITY_POET_SLUGS: readonly string[] = [
+  'hafez',
+  'saadi',
+  'moulavi',
+  'ferdousi',
+  'khayyam',
+  'attar',
+  'nezami',
+  'saeb',
+  'parvin',
+  'shahriar',
+  'babataher',
+  'roodaki',
+  'bidel',
+  'sanaee',
+  'anvari',
+  'khaghani',
+  'obeyd',
+  'jami',
+  'vahshi',
+  'khajoo',
+  'khosro',
+  'ahmd-shamlv',
+  'shrab-sphri',
+  'frvgh-frkhzad',
+  'mhdi-akhvan-sals',
+  'nima-ivshij',
+  'bahar',
+  'iqbal',
+];
+
+const PRIORITY_POET_RANK = new Map<string, number>(
+  PRIORITY_POET_SLUGS.map((slug, idx) => [slug, idx]),
+);
+
+/** Return a sort rank (0..N-1 for priority poets, 0x7fffffff otherwise). */
+export function getPoetSearchPriority(poetSlug: string): number {
+  return PRIORITY_POET_RANK.get(poetSlug) ?? 0x7fffffff;
+}
+
 /**
  * ZWNJ-tolerant inclusion check on two ALREADY-normalized strings.
  * Avoids regex/array allocations on the common fast paths.
@@ -9,14 +189,19 @@ export function includesNormalizedLoose(segNorm: string, needleNorm: string): bo
   if (!segNorm || !needleNorm) return false;
   if (segNorm.includes(needleNorm)) return true;
 
-  const segSpaced = segNorm.replace(/\u200c/g, ' ').replace(/\s+/g, ' ').trim();
-  const nSpaced = needleNorm.replace(/\u200c/g, ' ').replace(/\s+/g, ' ').trim();
-  if (segSpaced.includes(nSpaced)) return true;
+  const segSpaced = segNorm.includes('\u200c')
+    ? segNorm.replace(/\u200c/g, ' ').replace(/\s+/g, ' ').trim()
+    : segNorm;
+  const nSpaced = needleNorm.includes('\u200c')
+    ? needleNorm.replace(/\u200c/g, ' ').replace(/\s+/g, ' ').trim()
+    : needleNorm;
+  if (nSpaced !== needleNorm && segSpaced.includes(nSpaced)) return true;
+  if (segSpaced !== segNorm && segSpaced.includes(nSpaced)) return true;
 
   const nCompact = needleNorm.replace(/[\u200c\s]+/g, '');
   if (!nCompact) return false;
 
-  const segNoZwnj = segNorm.replace(/\u200c+/g, '');
+  const segNoZwnj = segNorm.includes('\u200c') ? segNorm.replace(/\u200c+/g, '') : segNorm;
   if (segNoZwnj.includes(nCompact)) return true;
 
   // Quick rejection: if removing all spaces cannot form nCompact, adjacent word pairs cannot either.
@@ -46,18 +231,7 @@ export function includesRawLoose(segmentRaw: string, needleNorm: string): boolea
  * Guarantees zero false negatives; Stage 2 verifies exact word/couplet boundaries.
  */
 export function matchesPreNormalizedFast(segNorm: string, needleNorm: string): boolean {
-  if (!segNorm || !needleNorm) return false;
-  if (segNorm.includes(needleNorm)) return true;
-
-  if (needleNorm.includes('\u200c') || segNorm.includes('\u200c')) {
-    const segSpaced = segNorm.replace(/\u200c/g, ' ');
-    const nSpaced = needleNorm.replace(/\u200c/g, ' ');
-    if (segSpaced.includes(nSpaced)) return true;
-  }
-
-  const nCompact = needleNorm.replace(/[\u200c\s]+/g, '');
-  if (!nCompact) return false;
-  return segNorm.replace(/[\u200c\s]+/g, '').includes(nCompact);
+  return fastMatchPreNormalized(segNorm, prepareSearchNeedle(needleNorm));
 }
 
 /** Extract a word-boundary-aligned snippet around the first matched token in normalized poem text. */

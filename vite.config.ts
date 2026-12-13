@@ -8,10 +8,18 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      includeAssets: [
+        'favicon.svg',
+        'favicon-32x32.png',
+        'apple-touch-icon.png',
+        'pwa-192x192.png',
+        'pwa-512x512.png',
+        'pwa-maskable-512x512.png',
+      ],
       manifest: {
-        name: 'گنجینهٔ ادب پارسی',
-        short_name: 'ادب پارسی',
-        description: 'تالار مطالعهٔ ویراسته و آفلاین ادب پارسی با عروض، مشاعره و تفأل حافظ',
+        name: 'ایوان',
+        short_name: 'ایوان',
+        description: 'تالار مطالعه و ابزار پژوهش در میراث ۲۸۰ سخنور در ادبیات فارسی',
         lang: 'fa',
         dir: 'rtl',
         display: 'standalone',
@@ -19,13 +27,33 @@ export default defineConfig({
         theme_color: '#d9d2c2',
         start_url: './',
         scope: './',
+        icons: [
+          {
+            src: 'pwa-192x192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: 'pwa-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: 'pwa-maskable-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+        ],
       },
       workbox: {
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         // Precache only hashed JS/CSS bundles and self-hosted fonts; HTML navigations use NetworkFirst
-        globPatterns: ['**/*.{js,css,woff2}'],
+        globPatterns: ['**/*.{js,css,woff2,ttf}'],
         navigateFallback: null,
         runtimeCaching: [
           {
@@ -57,7 +85,7 @@ export default defineConfig({
             options: {
               cacheName: 'poetry-visited-corpus',
               expiration: {
-                maxEntries: 250,
+                maxEntries: 2500,
                 maxAgeSeconds: 60 * 60 * 24 * 60,
               },
             },

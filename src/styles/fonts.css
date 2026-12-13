@@ -1,77 +1,121 @@
 /* Local Self-Hosted Persian Font System (Zero External CDN Reliance) */
 /* Hosted in ./public/fonts/ for offline PWA mode and CORS-free HTML5 Canvas rendering */
 
+/* ==================== Vazirmatn (وزیرمتن) ==================== */
+
 @font-face {
-  font-family: 'Pelak';
-  src: url('/fonts/Pelak-Thin.woff2') format('woff2');
+  font-family: 'Vazirmatn';
+  src: url('/fonts/Vazirmatn-Thin.ttf') format('truetype');
   font-weight: 100;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Pelak';
-  src: url('/fonts/Pelak-light.woff2') format('woff2');
+  font-family: 'Vazirmatn';
+  src: url('/fonts/Vazirmatn-ExtraLight.ttf') format('truetype');
+  font-weight: 200;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('/fonts/Vazirmatn-Light.ttf') format('truetype');
   font-weight: 300;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Pelak';
-  src: url('/fonts/Pelak-Regular.woff2') format('woff2');
+  font-family: 'Vazirmatn';
+  src: url('/fonts/Vazirmatn-Regular.ttf') format('truetype');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Pelak';
-  src: url('/fonts/Pelak-Medium.woff2') format('woff2');
+  font-family: 'Vazirmatn';
+  src: url('/fonts/Vazirmatn-Medium.ttf') format('truetype');
   font-weight: 500;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Pelak';
-  src: url('/fonts/Pelak-SemiBold.woff2') format('woff2');
+  font-family: 'Vazirmatn';
+  src: url('/fonts/Vazirmatn-SemiBold.ttf') format('truetype');
   font-weight: 600;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Pelak';
-  src: url('/fonts/Pelak-Bold.woff2') format('woff2');
+  font-family: 'Vazirmatn';
+  src: url('/fonts/Vazirmatn-Bold.ttf') format('truetype');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Pelak';
-  src: url('/fonts/Pelak-ExtraBold.woff2') format('woff2');
+  font-family: 'Vazirmatn';
+  src: url('/fonts/Vazirmatn-ExtraBold.ttf') format('truetype');
   font-weight: 800;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Pelak';
-  src: url('/fonts/Pelak-Black.woff2') format('woff2');
+  font-family: 'Vazirmatn';
+  src: url('/fonts/Vazirmatn-Black.ttf') format('truetype');
   font-weight: 900;
   font-style: normal;
   font-display: swap;
 }
 
-:root {
+/* ==================== Samim (صمیم) ==================== */
+
+@font-face {
+  font-family: 'Samim';
+  src: url('/fonts/Samim.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Samim';
+  src: url('/fonts/Samim-Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Samim';
+  src: url('/fonts/Samim-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ==================== Semantic Font Tokens ==================== */
+
+:root,
+[data-font-family='vazir'] {
+  --font-active-family: 'Vazirmatn';
   /* Clean modern Persian font for UI controls, navigation, and metadata */
-  --font-ui: 'Pelak', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+  --font-ui: var(--font-active-family), 'Vazirmatn', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
 
   /* Editorial literary Persian font for couplets (abyat) and long-form reading */
-  --font-poetry: 'Pelak', Georgia, 'Times New Roman', serif;
+  --font-poetry: var(--font-active-family), 'Vazirmatn', Georgia, 'Times New Roman', serif;
 
-  /* Monumental display font for titles, seals, and headers (falls back to --font-poetry as 1 family is present; pair with weight 700/900) */
+  /* Monumental display font for titles, seals, and headers */
   --font-display: var(--font-poetry);
+}
+
+[data-font-family='samim'] {
+  --font-active-family: 'Samim';
 }

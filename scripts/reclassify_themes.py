@@ -297,7 +297,9 @@ def classify_poem_themes(
 
 
 def run_reclassification() -> None:
-    poet_files = sorted((DATA_DIR / "poets").rglob("*.json"))
+    poet_files = sorted(
+        p for p in (DATA_DIR / "poets").rglob("*.json") if p.name != "bio.json"
+    )
     total_poems = 0
     untagged = 0
     one_theme = 0

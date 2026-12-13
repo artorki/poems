@@ -52,7 +52,7 @@ class AppErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState>
           padding: '1.5rem',
           backgroundColor: '#d9d2c2',
           color: '#1e1b18',
-          fontFamily: "'Pelak', system-ui, -apple-system, sans-serif",
+          fontFamily: "'Vazirmatn', system-ui, -apple-system, sans-serif",
         }}
       >
         <section
@@ -75,7 +75,7 @@ class AppErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState>
               color: '#732229',
             }}
           >
-            خطا در نمایش گنجینهٔ ادب پارسی
+            خطا در نمایش ایوان
           </h1>
           <p
             style={{
@@ -137,7 +137,7 @@ class AppErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState>
                 cursor: 'pointer',
               }}
             >
-              بازگشت به پیشخوان
+              بازگشت به پیشخان
             </button>
           </div>
         </section>

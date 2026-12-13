@@ -134,6 +134,10 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
     const worker = new Worker(new URL('../workers/deepSearchWorker.ts', import.meta.url), {
       type: 'module',
     });
+    worker.postMessage({
+      type: 'init',
+      baseUrl: document.baseURI,
+    });
     worker.onmessage = (
       event: MessageEvent<{
         type: string;
@@ -173,7 +177,7 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
     workerRef.current.postMessage({
       type: 'search',
       requestId: nextId,
-      baseUrl: window.location.href,
+      baseUrl: document.baseURI,
       manifest,
       params: {
         query,
@@ -208,7 +212,7 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
       <header className="studio-header">
         <div>
           <div className="masthead-kicker">موتور جستجوی چندوجهی · پردازش پس‌زمینه (Web Worker)</div>
-          <h1 className="studio-title">جستار و پژوهش در گنجینه</h1>
+          <h1 className="studio-title">جستار و پژوهش در ایوان</h1>
           <p className="studio-desc">
             جستجوی دقیق بدون حساسیت به اعراب، نیم‌فاصله و حروف عربی در{' '}
             {toPersianDigits(manifest.stats.couplet_count)} بیت؛ با فیلتر سخنور، کتاب، قالب، وزن عروضی،

@@ -512,6 +512,7 @@ export function ForYouFeed({
       coupletIndex: card.coupletIndex,
       m1: primary[0],
       m2: primary[1],
+      couplets: card.couplets,
     });
   };
 

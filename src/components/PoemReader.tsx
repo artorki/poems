@@ -428,6 +428,12 @@ export function PoemReader({
       },
       'share',
     );
+    const canShareFullShortPoem =
+      activePoem.couplets.length === 2 &&
+      (activePoem.form === 'رباعی' ||
+        activePoem.form === 'دوبیتی' ||
+        activePoem.couplets.every(([a, b]) => Boolean(a.trim() && b.trim())));
+
     onOpenShareCard({
       poetSlug: poet.slug,
       poetName: poet.name,
@@ -437,6 +443,7 @@ export function PoemReader({
       coupletIndex: idx,
       m1,
       m2,
+      fullPoemCouplets: canShareFullShortPoem ? activePoem.couplets : undefined,
     });
   };
 
@@ -532,7 +539,7 @@ export function PoemReader({
         <div className="reader-breadcrumb-inner">
           <nav className="breadcrumb-trail" aria-label="مسیر مطالعه">
             <button type="button" className="breadcrumb-link" onClick={onNavigateHome}>
-              پیشخوان
+              پیشخان
             </button>
             <ChevronLeft size={13} aria-hidden="true" />
             <button
@@ -599,7 +606,7 @@ export function PoemReader({
                   </button>
                 )}
                 <button type="button" className="editorial-btn" onClick={onNavigateHome}>
-                  بازگشت به پیشخوان
+                  بازگشت به پیشخان
                 </button>
               </div>
             </div>
@@ -607,7 +614,7 @@ export function PoemReader({
             <div className="editorial-state">
               <h2>اثری در این کتاب یافت نشد</h2>
               <button type="button" className="editorial-btn" onClick={onNavigateHome}>
-                بازگشت به پیشخوان
+                بازگشت به پیشخان
               </button>
             </div>
           ) : (

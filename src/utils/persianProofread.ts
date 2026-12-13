@@ -18,6 +18,8 @@ export interface ProofreadResult {
 
 const VERB_STEMS_FOR_MI = [
   // بودن / شدن / کردن / داشتن / خواستن / توانستن / بایستن / دانستن
+  'باشم', 'باشی', 'باشد', 'باشیم', 'باشید', 'باشند',
+  'بودم', 'بودی', 'بود', 'بودیم', 'بودید', 'بودند', 'بوده',
   'شوم', 'شوی', 'شود', 'شویم', 'شوید', 'شوند', 'شد', 'شدم', 'شدی', 'شدیم', 'شدید', 'شدند', 'شده',
   'کنم', 'کنی', 'کند', 'کنیم', 'کنید', 'کنند', 'کرد', 'کردم', 'کردی', 'کردیم', 'کردید', 'کردند', 'کرده',
   'دارم', 'داری', 'دارد', 'داریم', 'دارید', 'دارند', 'داشت', 'داشتم', 'داشتی', 'داشتیم', 'داشتید', 'داشتند', 'داشته',
@@ -148,6 +150,7 @@ const NEMI_STOP_FOLLOWERS = new Set<string>([
 const HA_BLOCKED_PREFIXES = new Set<string>([
   'و', 'به', 'از', 'در', 'با', 'تا', 'که', 'را', 'یا', 'ای', 'نه', 'چه',
   'گر', 'ار', 'مر', 'هم', 'بر', 'بی', 'جز', 'مگر', 'ولی', 'اما', 'چو',
+  'ها', 'های',
 ]);
 
 const SAFE_COMPARATIVE_BASES = new Set<string>([
@@ -174,26 +177,53 @@ const VOCATIVE_EY_FOLLOWERS = new Set<string>([
 const DIACRITICS_RE = /[\u064b-\u065f\u0670\u06d6-\u06ed]/g;
 const PERSIAN_WORD_CHAR_RE = /^[\u0621-\u06cc\u067e\u0686\u0698\u06af\u06a9\u200c\u064b-\u065f\u0670]+$/;
 
+const PERSIAN_LETTER_CLASS = '\\u0621-\\u06cc\\u067e\\u0686\\u0698\\u06af\\u06a9\\u064b-\\u065f\\u0670';
+const STRAY_ZWNJ_KEEP_PREFIX_RE = /(?:^|[\s«("'\[\u200c])(?:ن?می|همی|بی)$/;
+const STRAY_ZWNJ_KEEP_SUFFIX_RE = /^(?:ها(?:ی(?:م|ت|ش|مان|تان|شان|ی)?|ست|م|ت|ش)?|ترین(?:ها(?:ی(?:ی|ش|م|ت|مان|تان|شان)?)?|ش|م|ت)?|ام|ای|ایم|اید|اند)$/;
+const STRAY_ZWNJ_TER_SUFFIX_RE = /^تر(?:ی|ین|ش|م|ت|یم|ید|ند|اند|ها|های)?$/;
+
 function stripDiacritics(word: string): string {
   return word.replace(DIACRITICS_RE, '');
 }
 
 function normalizeLineSpacesAndChars(line: string): string {
-  return line
-    // Arabic Kaf and Yeh -> Persian Kaf and Yeh
+  let out = line
+    // Arabic Kaf, Yeh, Alef Maksura (unless dagger alef ىٰ), and single-codepoint Heh-Yeh (ۀ -> هٔ)
     .replace(/\u064a/g, 'ی')
     .replace(/\u0643/g, 'ک')
+    .replace(/\u0649(?!\u0670)/g, 'ی')
+    .replace(/\u06c0/g, 'ه\u0654')
     // Replace non-standard spaces (NBSP, thin spaces, tabs) with regular ASCII space
     .replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000\t]+/g, ' ')
-    // Strip zero-width space (not ZWNJ)
-    .replace(/\u200b/g, '')
+    // Repair ZWSP/LRM/RLM mistakenly used as ZWNJ between two Persian letters
+    .replace(
+      new RegExp(`([${PERSIAN_LETTER_CLASS}])[\u200b\u200e\u200f]([${PERSIAN_LETTER_CLASS}])`, 'g'),
+      '$1\u200c$2',
+    )
+    // Strip remaining invisible directional/BOM characters
+    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     // Collapse consecutive ZWNJs
-    .replace(/\u200c+/g, '\u200c')
-    // Remove whitespace immediately surrounding a ZWNJ
-    .replace(/\s*\u200c\s*/g, '\u200c')
-    // Collapse multiple spaces
-    .replace(/ {2,}/g, ' ')
-    .trim();
+    .replace(/\u200c+/g, '\u200c');
+
+  // Remove stray ZWNJ right after whitespace without gluing two separate words
+  out = out.replace(/\s+\u200c+/g, ' ');
+
+  // Handle ZWNJ followed by whitespace: keep ZWNJ only for clear prefixes/suffixes, else keep space
+  out = out.replace(/(\S*)\u200c+\s+(\S*)/g, (_full, before: string, after: string) => {
+    const bareAfter = stripDiacritics(after).replace(/[.,،؛:؟!«»"')\]}]+$/, '');
+    const bareBefore = stripDiacritics(before).replace(/^[«("'[]+/, '');
+    if (
+      STRAY_ZWNJ_KEEP_PREFIX_RE.test(before) ||
+      STRAY_ZWNJ_KEEP_SUFFIX_RE.test(bareAfter) ||
+      (STRAY_ZWNJ_TER_SUFFIX_RE.test(bareAfter) && SAFE_COMPARATIVE_BASES.has(bareBefore))
+    ) {
+      return `${before}\u200c${after}`;
+    }
+    return `${before} ${after}`;
+  });
+
+  // Collapse multiple spaces and trim
+  return out.replace(/ {2,}/g, ' ').trim();
 }
 
 function normalizeLineZwnj(line: string): string {
@@ -201,31 +231,31 @@ function normalizeLineZwnj(line: string): string {
 
   // 1) "نمی <word>" -> "نمی‌<word>" (unless followed by a particle suggesting "نَمِی از ...")
   out = out.replace(
-    /(^|[\s«("'\[\u200f])نمی ([\u0621-\u06cc\u067e\u0686\u0698\u06af\u06a9\u064b-\u065f\u0670]{2,})/g,
-    (full, prefix: string, nextWord: string) => {
+    /(?<=^|[\s«("'\[\u200c\u200f])نمی (?=([\u0621-\u06cc\u067e\u0686\u0698\u06af\u06a9\u064b-\u065f\u0670]{2,}))/g,
+    (full, nextWord: string) => {
       const bareNext = stripDiacritics(nextWord);
       if (NEMI_STOP_FOLLOWERS.has(bareNext)) {
         return full;
       }
-      return `${prefix}نمی\u200c${nextWord}`;
+      return 'نمی\u200c';
     },
   );
 
   // 2) "می <verb>" / "همی <verb>" -> "می‌<verb>" / "همی‌<verb>" (strictly matched against known verb forms)
   out = out.replace(
-    /(^|[\s«("'\[\u200f])(همی|می) ([\u0621-\u06cc\u067e\u0686\u0698\u06af\u06a9\u064b-\u065f\u0670]{2,})/g,
-    (full, prefix: string, miWord: string, nextWord: string) => {
+    /(?<=^|[\s«("'\[\u200c\u200f])(همی|می) (?=([\u0621-\u06cc\u067e\u0686\u0698\u06af\u06a9\u064b-\u065f\u0670]{2,}))/g,
+    (full, miWord: string, nextWord: string) => {
       const bareNext = stripDiacritics(nextWord);
       if (!MI_VERB_SET.has(bareNext)) {
         return full;
       }
-      return `${prefix}${miWord}\u200c${nextWord}`;
+      return `${miWord}\u200c`;
     },
   );
 
   // 3) "<noun> ها|های|هایی|هایم|هایت|هایش|هایمان|هایتان|هایشان|هاست|هام|هات|هاش" -> ZWNJ
   out = out.replace(
-    /([\u0621-\u06cc\u067e\u0686\u0698\u06af\u06a9\u064b-\u065f\u0670]{2,}) (ها(?:ی(?:م|ت|ش|مان|تان|شان|ی)?|ست|م|ت|ش)?)(?=$|[\s.,،؛:؟!«»"')\]}])/g,
+    /([\u0621-\u06cc\u067e\u0686\u0698\u06af\u06a9\u064b-\u065f\u0670]{2,}) (ها(?:ی(?:م|ت|ش|مان|تان|شان|ی)?|ست|م|ت|ش)?)(?=$|[\s.,،؛:؟!«»"')\]}])(?!\s+و\s+هو)/g,
     (full, base: string, suffix: string) => {
       const bareBase = stripDiacritics(base);
       if (HA_BLOCKED_PREFIXES.has(bareBase) || bareBase.length < 2) {
@@ -296,6 +326,17 @@ function normalizeLineZwnj(line: string): string {
 function normalizeLinePunctuationSpacing(line: string): string {
   let out = line;
 
+  // Convert Latin comma/semicolon/question mark to Persian when in Persian context (not adjacent to Latin letters or digit-comma-digit)
+  if (/[\u0621-\u06cc\u067e\u0686\u0698\u06af\u06a9]/.test(out)) {
+    out = out
+      .replace(/(?<![A-Za-z0-9]),(?![A-Za-z0-9])/g, '،')
+      .replace(/(?<![A-Za-z]);(?![A-Za-z])/g, '؛')
+      .replace(/(?<![A-Za-z])\?(?![A-Za-z])/g, '؟');
+  }
+
+  // Standardize 3-dot ellipsis to single ellipsis character (preserving longer lacunae like .....)
+  out = out.replace(/(?<!\.)\.\.\.(?!\.)/g, '…');
+
   // Remove space before closing / trailing punctuation
   out = out.replace(/ +([،؛؟!])/g, '$1');
   out = out.replace(/ +(\.(?!\.))/g, '$1');
@@ -314,9 +355,11 @@ function normalizeLinePunctuationSpacing(line: string): string {
   // Period: add space after single period between non-digit letters (skip decimals, ellipses, and domains)
   out = out.replace(/([^\d۰-۹.])\.([\u0621-\u06cc\u067e\u0686\u0698\u06af\u06a9«(\[])/g, '$1. $2');
 
-  // Guillemets external spacing
+  // Guillemets and parentheses external spacing
   out = out.replace(/([^\s(\[{«])«/g, '$1 «');
   out = out.replace(/»([^\s.,،؛:؟!)\]}»])/g, '» $1');
+  out = out.replace(/([\u0621-\u06cc\u067e\u0686\u0698\u06af\u06a9۰-۹،؛:.؟!»])\(/g, '$1 (');
+  out = out.replace(/\)([\u0621-\u06cc\u067e\u0686\u0698\u06af\u06a9۰-۹«(])/g, ') $1');
 
   // Collapse any double spaces introduced above and trim
   out = out.replace(/ {2,}/g, ' ').trim();
@@ -324,15 +367,17 @@ function normalizeLinePunctuationSpacing(line: string): string {
 }
 
 /**
- * Strip whitespace, ZWNJ, directional markers, and punctuation, while unifying ي→ی and ك→ک
+ * Strip whitespace, ZWNJ, directional markers, and punctuation, while unifying ي/ى→ی, ك→ک, and ۀ→هٔ
  * so we can verify zero words were added, deleted, or rewritten.
  */
 export function buildWordPreservationSkeleton(text: string): string {
   return String(text || '')
     .replace(/\u064a/g, 'ی')
     .replace(/\u0643/g, 'ک')
-    .replace(/[\s\u200b-\u200f\u202a-\u202e\ufeff]/g, '')
-    .replace(/[.,،؛:؟!«»"'()[\]{}\-—–…·•*\\/|]/g, '');
+    .replace(/\u0649(?!\u0670)/g, 'ی')
+    .replace(/\u06c0/g, 'ه\u0654')
+    .replace(/[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[.,;،؛:?؟!«»"'()[\]{}\-—–…·•*\\/|]/g, '');
 }
 
 /**

@@ -991,6 +991,22 @@
   padding-bottom: 0;
 }
 
+.song-link-item {
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color var(--transition-tactile);
+}
+
+.song-link-item:hover {
+  background-color: var(--bg-recessed);
+}
+
+.song-link-item:hover .editorial-btn {
+  border-color: var(--accent-jade);
+  color: var(--accent-jade);
+}
+
 .similar-item-top {
   display: flex;
   align-items: center;

@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { AppSection } from '../hooks/useHashRouter';
+import { BrandLogo } from './BrandLogo';
 import { loadDailyFeaturedCouplet } from '../services/corpusService';
 import type { BookMeta, CorpusManifest, PoemRecord, PoetMeta } from '../types/corpus';
 import { getDailySeed, isProseLikeHemistich, toPersianDigits } from '../utils/persian';
@@ -80,7 +81,6 @@ export function EditorialHome({
       id: 'fal',
       title: 'تفأل به دیوان حافظ',
       desc: 'لحظهٔ نیت، مهر تفأل، نمایش شاهد غزل و شرح و تعبیر فال',
-      accent: 'ruby',
       icon: <Sparkles size={17} />,
     },
     {
@@ -102,7 +102,6 @@ export function EditorialHome({
       title: 'دستیار شخصی',
       desc: 'گفت‌وگوی چندنوبتی دربارهٔ شرح ابیات، آرایه‌ها، عروض، ویراستاری فارسی و طراحی پرسش متناسب با نقش شما',
       meta: 'همراه ادبی',
-      accent: 'ruby',
       icon: <MessageCircle size={17} />,
     },
     {
@@ -121,20 +120,21 @@ export function EditorialHome({
     {
       id: 'guide',
       title: 'معرفی امکانات سایت',
-      desc: 'راهنمای مطالعه برای علاقه‌مندان و ابزارهای تخصصی پژوهشگران ادب',
+      desc: 'راهنمای کامل قابلیت‌های ایوان برای علاقه‌مندان، شاعران، دانش‌آموزان و اساتید ادبیات',
       icon: <HelpCircle size={17} />,
     },
   ];
 
   return (
     <main className="editorial-home home-clean">
-      {/* 1. Calm Site Title & Concise One-Line Description */}
+      {/* 1. Calm Site Logo & Concise One-Line Description */}
       <header className="home-hero">
-        <h1 className="home-hero-title">گنجینهٔ ادب پارسی</h1>
+        <h1 className="home-hero-title">
+          <span className="visually-hidden">ایوان</span>
+          <BrandLogo variant="hero" decorative />
+        </h1>
         <p className="home-hero-subtitle">
-          تالار مطالعهٔ آفلاین و ابزار پژوهش در میراث {toPersianDigits(manifest.stats.poet_count)} سخنور،{' '}
-          شامل {toPersianDigits(manifest.stats.poem_count)} اثر و{' '}
-          {toPersianDigits(manifest.stats.couplet_count)} بیت از ادب فارسی.
+          تالار مطالعه و ابزار پژوهش در میراث {toPersianDigits(manifest.stats.poet_count)} سخنور در ادبیات فارسی
         </p>
       </header>
 
@@ -192,7 +192,7 @@ export function EditorialHome({
       </section>
 
       {/* 3. Cohesive Directory of All Site Sections */}
-      <section aria-label="بخش‌های گنجینه">
+      <section aria-label="بخش‌های ایوان">
         <div className="home-directory-grid">
           {sections.map((item) => (
             <button

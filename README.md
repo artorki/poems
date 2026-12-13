@@ -1,4 +1,4 @@
-# گنجینهٔ شعر پارسی — Persian Poetry Web Application
+# ایوان — Persian Poetry Web Application
 
 An offline-first, museum-grade editorial web application for classical and contemporary Persian poetry built with **Vite + React + TypeScript**, pre-sharded static JSON corpora, self-hosted local Persian fonts (`Pelak`), and an optional serverless **Google Apps Script (GAS)** linguistic intelligence proxy.
 

@@ -5,7 +5,14 @@ import type {
   SearchResultItem,
 } from '../types/corpus';
 import { normalizePersian } from '../utils/persian';
-import { extractMatchSnippet, includesNormalizedLoose } from '../utils/searchMatch';
+import {
+  extractMatchSnippet,
+  fastMatchPreNormalized,
+  fastUnifyAlef,
+  getPoetSearchPriority,
+  prepareSearchNeedle,
+  type PreparedSearchNeedle,
+} from '../utils/searchMatch';
 
 interface PoetShardInput {
   poetSlug: string;
@@ -26,6 +33,7 @@ interface QueryMessage {
   requestId: number;
   query: string;
   limit?: number;
+  phase2DelayMs?: number;
 }
 
 interface CancelMessage {
@@ -48,9 +56,9 @@ interface PoetShardJob {
 
 const workerScope = self as unknown as WorkerScope;
 
-const GLOBAL_BATCH_SIZE = 8;
-const POET_SHARD_BATCH_SIZE = 16;
-const MAX_POET_SHARD_CACHE = 250;
+const GLOBAL_CONCURRENCY = 24;
+const POET_SHARD_CONCURRENCY = 24;
+const MAX_POET_SHARD_CACHE = 900;
 
 let indexedItems: GlobalSearchTuple[] = [];
 let indexedNorms: Array<[string, string]> = [];
@@ -60,59 +68,75 @@ let shardUrls: string[] = [];
 let poetShardJobs: PoetShardJob[] = [];
 let loaded = false;
 let loadingPromise: Promise<void> | null = null;
+const globalProgressListeners = new Set<() => void>();
 
 let activeRequestId = 0;
 let activeAbortController: AbortController | null = null;
 const poetShardCache = new Map<string, PoetSearchShardPayload>();
 
-async function ensureShardsLoaded(): Promise<void> {
-  if (loaded) return;
-  if (!shardUrls.length) return;
+function notifyGlobalProgress(): void {
+  for (const listener of globalProgressListeners) {
+    listener();
+  }
+}
+
+function startGlobalShardsLoad(): Promise<void> {
+  if (loaded) return Promise.resolve();
+  if (!shardUrls.length) {
+    loaded = true;
+    return Promise.resolve();
+  }
   if (loadingPromise) return loadingPromise;
 
+  const currentShardUrls = shardUrls;
   loadingPromise = (async () => {
-    const collected: GlobalSearchTuple[] = [];
-    const norms: Array<[string, string]> = [];
-    const titles = new Map<string, string>();
-    let failed = false;
+    let nextIdx = 0;
+    let failedCount = 0;
 
-    for (let i = 0; i < shardUrls.length; i += GLOBAL_BATCH_SIZE) {
-      const slice = shardUrls.slice(i, i + GLOBAL_BATCH_SIZE);
-      const payloads = await Promise.all(
-        slice.map(async (url) => {
-          try {
-            const res = await fetch(url);
-            if (!res.ok) {
-              failed = true;
-              return null;
+    const worker = async () => {
+      while (nextIdx < currentShardUrls.length) {
+        const idx = nextIdx++;
+        const url = currentShardUrls[idx];
+        try {
+          const res = await fetch(url);
+          if (!res.ok) {
+            failedCount++;
+            continue;
+          }
+          const payload = (await res.json()) as GlobalSearchShardPayload;
+          if (currentShardUrls !== shardUrls) return;
+          if (payload?.items) {
+            for (let k = 0; k < payload.items.length; k++) {
+              const item = payload.items[k];
+              indexedItems.push(item);
+              indexedNorms.push([fastUnifyAlef(item[4]), fastUnifyAlef(item[5])]);
+              titleByPoemId.set(item[0], item[4]);
             }
-            return (await res.json()) as GlobalSearchShardPayload;
-          } catch {
-            failed = true;
-            return null;
+            notifyGlobalProgress();
           }
-        }),
-      );
-      for (const payload of payloads) {
-        if (payload?.items) {
-          for (const item of payload.items) {
-            collected.push(item);
-            norms.push([normalizePersian(item[4]), normalizePersian(item[5])]);
-            titles.set(item[0], item[4]);
-          }
+        } catch {
+          failedCount++;
         }
       }
-    }
-    if (failed && collected.length === 0) {
+    };
+
+    const workers = Array.from(
+      { length: Math.min(GLOBAL_CONCURRENCY, currentShardUrls.length) },
+      () => worker(),
+    );
+    await Promise.all(workers);
+
+    if (currentShardUrls !== shardUrls) return;
+    if (failedCount > 0 && indexedItems.length === 0) {
       loadingPromise = null;
+      notifyGlobalProgress();
       return;
     }
-    indexedItems = collected;
-    indexedNorms = norms;
-    titleByPoemId = titles;
     loaded = true;
+    notifyGlobalProgress();
   })().catch(() => {
     loadingPromise = null;
+    notifyGlobalProgress();
   });
 
   return loadingPromise;
@@ -124,9 +148,6 @@ async function fetchPoetShard(
 ): Promise<PoetSearchShardPayload | null> {
   const cached = poetShardCache.get(url);
   if (cached) {
-    // Refresh LRU order
-    poetShardCache.delete(url);
-    poetShardCache.set(url, cached);
     return cached;
   }
 
@@ -145,23 +166,29 @@ async function fetchPoetShard(
   }
 }
 
-function runPhase1Search(
-  tokens: string[],
+function scanGlobalRange(
+  startIdx: number,
+  endIdx: number,
+  prepTokens: PreparedSearchNeedle[],
   limit: number,
   seenPoemIds: Set<string>,
-): SearchResultItem[] {
-  const results: SearchResultItem[] = [];
-
-  for (let i = 0; i < indexedItems.length; i++) {
+  results: SearchResultItem[],
+): number {
+  let added = 0;
+  for (let i = startIdx; i < endIdx; i++) {
     const [titleNorm, coupletNorm] = indexedNorms[i];
-    const matched = tokens.every(
-      (tok) =>
-        includesNormalizedLoose(titleNorm, tok) ||
-        includesNormalizedLoose(coupletNorm, tok),
-    );
+    let matched = true;
+    for (let t = 0; t < prepTokens.length; t++) {
+      const prep = prepTokens[t];
+      if (!fastMatchPreNormalized(titleNorm, prep) && !fastMatchPreNormalized(coupletNorm, prep)) {
+        matched = false;
+        break;
+      }
+    }
     if (!matched) continue;
 
     const [id, poetSlug, bookSlug, , titleDisplay, firstCoupletDisplay] = indexedItems[i];
+    if (seenPoemIds.has(id)) continue;
     seenPoemIds.add(id);
     results.push({
       kind: 'poem',
@@ -172,12 +199,73 @@ function runPhase1Search(
       title: titleDisplay,
       subtitle: firstCoupletDisplay,
     });
+    added++;
     if (results.length >= limit) {
       break;
     }
   }
+  return added;
+}
 
-  return results;
+function delayWithSignal(ms: number, signal: AbortSignal): Promise<boolean> {
+  if (ms <= 0) return Promise.resolve(!signal.aborted);
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(true);
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function scanPoetPayload(
+  payload: PoetSearchShardPayload,
+  job: PoetShardJob,
+  prepTokens: PreparedSearchNeedle[],
+  tokens: string[],
+  limit: number,
+  seenPoemIds: Set<string>,
+  results: SearchResultItem[],
+): number {
+  let added = 0;
+  const items = payload.items;
+  for (let k = 0; k < items.length; k++) {
+    const [id, bookSlug, , titleNorm, textNorm] = items[k];
+    if (seenPoemIds.has(id)) continue;
+
+    let matched = true;
+    for (let t = 0; t < prepTokens.length; t++) {
+      const prep = prepTokens[t];
+      if (!fastMatchPreNormalized(titleNorm, prep) && !fastMatchPreNormalized(textNorm, prep)) {
+        matched = false;
+        break;
+      }
+    }
+    if (!matched) continue;
+
+    seenPoemIds.add(id);
+    results.push({
+      kind: 'poem',
+      poetSlug: job.poetSlug,
+      poetName: job.poetName,
+      bookSlug,
+      poemId: id,
+      title: titleByPoemId.get(id) ?? titleNorm,
+      subtitle: extractMatchSnippet(textNorm, tokens),
+    });
+    added++;
+
+    if (results.length >= limit) break;
+  }
+  return added;
 }
 
 workerScope.onmessage = async (event: MessageEvent<WorkerInbound>) => {
@@ -190,8 +278,11 @@ workerScope.onmessage = async (event: MessageEvent<WorkerInbound>) => {
     poetNameMap = msg.poetNames;
 
     if (msg.poetShards) {
+      const sortedPoets = [...msg.poetShards].sort(
+        (a, b) => getPoetSearchPriority(a.poetSlug) - getPoetSearchPriority(b.poetSlug),
+      );
       const jobs: PoetShardJob[] = [];
-      for (const p of msg.poetShards) {
+      for (const p of sortedPoets) {
         for (const s of p.shards) {
           jobs.push({
             poetSlug: p.poetSlug,
@@ -212,8 +303,8 @@ workerScope.onmessage = async (event: MessageEvent<WorkerInbound>) => {
       loadingPromise = null;
     }
 
-    // Preload Phase 1 global index silently so the first query returns <50ms
-    void ensureShardsLoaded();
+    // Preload Phase 1 global index silently
+    void startGlobalShardsLoad();
     return;
   }
 
@@ -225,7 +316,7 @@ workerScope.onmessage = async (event: MessageEvent<WorkerInbound>) => {
   }
 
   if (msg.type === 'query') {
-    const { requestId, query, limit = 20 } = msg;
+    const { requestId, query, limit = 20, phase2DelayMs = 160 } = msg;
     activeRequestId = requestId;
     activeAbortController?.abort();
     const abortController = new AbortController();
@@ -244,14 +335,68 @@ workerScope.onmessage = async (event: MessageEvent<WorkerInbound>) => {
     }
 
     const tokens = norm.split(' ').filter(Boolean);
+    const prepTokens = tokens.map(prepareSearchNeedle);
+    const seenPoemIds = new Set<string>();
+    const results: SearchResultItem[] = [];
 
     if (!loaded) {
-      await ensureShardsLoaded();
-    }
-    if (activeRequestId !== requestId) return;
+      const loadPromise = startGlobalShardsLoad();
+      let cursor = 0;
+      let lastPostedCount = -1;
 
-    const seenPoemIds = new Set<string>();
-    const results = runPhase1Search(tokens, limit, seenPoemIds);
+      const scanAvailable = () => {
+        const len = indexedItems.length;
+        if (len > cursor && results.length < limit) {
+          scanGlobalRange(cursor, len, prepTokens, limit, seenPoemIds, results);
+          cursor = len;
+          if (results.length > lastPostedCount && activeRequestId === requestId) {
+            lastPostedCount = results.length;
+            workerScope.postMessage({
+              type: 'results',
+              requestId,
+              items: [...results],
+              phase: 1,
+              done: false,
+            });
+          }
+        }
+      };
+
+      // Scan anything already in memory immediately
+      scanAvailable();
+
+      if (results.length < limit) {
+        await new Promise<void>((resolve) => {
+          const onProgress = () => {
+            if (activeRequestId !== requestId || abortController.signal.aborted) {
+              cleanup();
+              resolve();
+              return;
+            }
+            scanAvailable();
+            if (loaded || results.length >= limit) {
+              cleanup();
+              resolve();
+            }
+          };
+          const onAbort = () => {
+            cleanup();
+            resolve();
+          };
+          const cleanup = () => {
+            globalProgressListeners.delete(onProgress);
+            abortController.signal.removeEventListener('abort', onAbort);
+          };
+          globalProgressListeners.add(onProgress);
+          abortController.signal.addEventListener('abort', onAbort, { once: true });
+          void loadPromise.then(onProgress);
+        });
+      }
+    } else {
+      scanGlobalRange(0, indexedItems.length, prepTokens, limit, seenPoemIds, results);
+    }
+
+    if (activeRequestId !== requestId) return;
 
     const shouldRunPhase2 =
       query.trim().length >= 2 &&
@@ -269,7 +414,7 @@ workerScope.onmessage = async (event: MessageEvent<WorkerInbound>) => {
       return;
     }
 
-    // Phase 1 instant results (<50ms) before streaming Phase 2 full-text matches
+    // Stream Phase 1 results immediately
     workerScope.postMessage({
       type: 'results',
       requestId,
@@ -278,51 +423,33 @@ workerScope.onmessage = async (event: MessageEvent<WorkerInbound>) => {
       done: false,
     });
 
-    for (let i = 0; i < poetShardJobs.length; i += POET_SHARD_BATCH_SIZE) {
-      if (activeRequestId !== requestId || results.length >= limit) break;
+    // Debounce Phase 2 full-corpus scan so fast typing does not thrash 738 shards mid-word
+    const proceed = await delayWithSignal(phase2DelayMs, abortController.signal);
+    if (!proceed || activeRequestId !== requestId) return;
 
-      const batch = poetShardJobs.slice(i, i + POET_SHARD_BATCH_SIZE);
-      const payloads = await Promise.all(
-        batch.map((job) => fetchPoetShard(job.url, abortController.signal)),
-      );
+    // Fast path: scan already-cached poet shards synchronously in priority order first
+    let jobIndex = 0;
+    let lastEmittedLen = results.length;
 
+    while (jobIndex < poetShardJobs.length && results.length < limit) {
       if (activeRequestId !== requestId) return;
 
-      let addedInBatch = 0;
-      for (let b = 0; b < batch.length; b++) {
-        const payload = payloads[b];
-        if (!payload?.items) continue;
-        const job = batch[b];
-
-        for (let k = 0; k < payload.items.length; k++) {
-          const [id, bookSlug, , titleNorm, textNorm] = payload.items[k];
-          if (seenPoemIds.has(id)) continue;
-
-          const matched = tokens.every(
-            (tok) =>
-              includesNormalizedLoose(titleNorm, tok) ||
-              includesNormalizedLoose(textNorm, tok),
-          );
-          if (!matched) continue;
-
-          seenPoemIds.add(id);
-          results.push({
-            kind: 'poem',
-            poetSlug: job.poetSlug,
-            poetName: job.poetName,
-            bookSlug,
-            poemId: id,
-            title: titleByPoemId.get(id) ?? titleNorm,
-            subtitle: extractMatchSnippet(textNorm, tokens),
-          });
-          addedInBatch++;
-
-          if (results.length >= limit) break;
-        }
-        if (results.length >= limit) break;
+      // Process contiguous cached shards without async overhead
+      let cachedRun = 0;
+      while (
+        jobIndex < poetShardJobs.length &&
+        results.length < limit &&
+        poetShardCache.has(poetShardJobs[jobIndex].url)
+      ) {
+        const job = poetShardJobs[jobIndex++];
+        const payload = poetShardCache.get(job.url)!;
+        scanPoetPayload(payload, job, prepTokens, tokens, limit, seenPoemIds, results);
+        cachedRun++;
+        if (cachedRun >= 48) break;
       }
 
-      if (addedInBatch > 0 && results.length < limit && activeRequestId === requestId) {
+      if (results.length > lastEmittedLen && results.length < limit && activeRequestId === requestId) {
+        lastEmittedLen = results.length;
         workerScope.postMessage({
           type: 'results',
           requestId,
@@ -330,6 +457,46 @@ workerScope.onmessage = async (event: MessageEvent<WorkerInbound>) => {
           phase: 2,
           done: false,
         });
+      }
+
+      if (jobIndex >= poetShardJobs.length || results.length >= limit) break;
+
+      // If next shards are uncached, fetch a concurrent batch
+      if (!poetShardCache.has(poetShardJobs[jobIndex].url)) {
+        const batch: PoetShardJob[] = [];
+        while (jobIndex < poetShardJobs.length && batch.length < POET_SHARD_CONCURRENCY) {
+          const j = poetShardJobs[jobIndex++];
+          if (poetShardCache.has(j.url)) {
+            scanPoetPayload(poetShardCache.get(j.url)!, j, prepTokens, tokens, limit, seenPoemIds, results);
+          } else {
+            batch.push(j);
+          }
+        }
+        if (batch.length > 0 && results.length < limit) {
+          const payloads = await Promise.all(
+            batch.map((job) => fetchPoetShard(job.url, abortController.signal)),
+          );
+          if (activeRequestId !== requestId) return;
+          for (let b = 0; b < batch.length; b++) {
+            const payload = payloads[b];
+            if (!payload?.items) continue;
+            scanPoetPayload(payload, batch[b], prepTokens, tokens, limit, seenPoemIds, results);
+            if (results.length >= limit) break;
+          }
+          if (results.length > lastEmittedLen && results.length < limit && activeRequestId === requestId) {
+            lastEmittedLen = results.length;
+            workerScope.postMessage({
+              type: 'results',
+              requestId,
+              items: [...results],
+              phase: 2,
+              done: false,
+            });
+          }
+        }
+      } else {
+        // Yield briefly between large synchronous cached blocks so cancel messages can preempt
+        await Promise.resolve();
       }
     }
 
