@@ -2,7 +2,7 @@
 
 <img src="./public/favicon.svg" alt="نشان ایوان" width="88" height="88" />
 
-# ایوان — Iwan
+# ایوان — Eyvan
 
 **تالار مطالعه، جست‌وجو و پژوهش در میراث ۲۸۰ سخنور در ادبیات فارسی**
 
@@ -331,7 +331,7 @@ python scripts/build_corpus.py
 <details>
 <summary>🇬🇧 English Technical Overview (Click to expand)</summary>
 
-**Iwan (ایوان)** is an offline-first, zero-CDN Persian poetry reading and research PWA built with **React 18**, **TypeScript**, and **Vite 5**.
+**Eyvan (ایوان)** is an offline-first, zero-CDN Persian poetry reading and research PWA built with **React 18**, **TypeScript**, and **Vite 5**.
 
 - **Corpus Scale:** 280 poets · 142,534 works across 7 literary forms · 1,621,701 couplets · 133,561 meter-tagged poems · 72,429 radif-tagged poems · 4,902 manuscript leaves · 3,804 musical adaptations.
 - **Zero-CDN & Offline PWA:** Self-hosted `Vazirmatn` & `Samim` `.ttf` fonts, local manuscript images, and `< 400 KB` sharded static JSON data under `./public/data/` cached via Workbox (`vite-plugin-pwa`).

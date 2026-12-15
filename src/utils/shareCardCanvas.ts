@@ -41,7 +41,7 @@ const PALETTE_TOKENS: Record<ShareCardPalette, PaletteStyle> = {
 };
 
 const SITE_TAGLINE = 'تالار مطالعه و ابزار پژوهش در میراث ۲۸۰ سخنور در ادبیات فارسی';
-const SITE_URL = 'www.artorki.github.io/iwan';
+const SITE_URL = 'artorki.github.io/eyvan';
 
 /** Exact Kufic wordmark ("ایوان") paths from BrandLogo.tsx (x: 0..147.83, y: 53.18..105.22). */
 const WORDMARK_VIEWBOX_W = 147.83;

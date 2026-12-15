@@ -13,7 +13,6 @@ import {
   MessageSquarePlus,
   Minimize2,
 } from 'lucide-react';
-import { buildPoemDeepLink } from '../hooks/useHashRouter';
 import type { AssistantPoemContext } from '../services/assistantService';
 import { findBookForPoemId, loadBookPoems } from '../services/corpusService';
 import {
@@ -616,9 +615,9 @@ export function PoemReader({
 
   const handleCopyCouplet = async (idx: number, m1: string, m2: string) => {
     if (!activePoem) return;
-    const deepHash = buildPoemDeepLink(poet.slug, activePoem.id, idx);
-    const fullUrl = `${window.location.origin}${window.location.pathname}${deepHash}`;
-    const formatted = `${m1}\n${m2}\n— ${poet.name} (${activePoem.title})\n${fullUrl}`;
+    const verseText = m2 ? `${m1}\n${m2}` : m1;
+    const poetTag = `#${poet.name.trim().replace(/\s+/g, '_')}`;
+    const formatted = `${verseText}\n\n${poetTag} (${activePoem.title})\n\nartorki.github.io/eyvan`;
     try {
       await navigator.clipboard.writeText(formatted);
       setCopiedIdx(idx);
