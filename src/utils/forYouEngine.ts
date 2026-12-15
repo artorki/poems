@@ -206,10 +206,14 @@ function pickDisplayCouplets(
   };
 }
 
+const PROSE_BOOK_TITLE_RE =
+  /نثر|گلستان|مواعظ|رسا[ئا]ل|تاریخ|مقاله|مقامات|معارف|مناجات|طبقات|صد میدان|مخاطبات|تذکر[هة]|سخنان|بدا[یئ]ع|وقایع|صلاح الصحاح|عقد العلی|چهارمقاله|داستان/;
+const FREE_VERSE_ERA_RE = /سپید|نیمایی|-\s*نو/;
+
 function poetMatchesFormHint(poet: PoetMeta, form: string): number {
   if (form === 'شعر نو') {
     if (
-      /سپید|نیمایی|-\s*نو/.test(poet.era) ||
+      FREE_VERSE_ERA_RE.test(poet.era) ||
       poet.books.some(
         (b) => b.slug === 'ashaar-no' || b.title.includes('نو') || b.title.includes('سپید'),
       )
@@ -228,7 +232,7 @@ function poetMatchesFormHint(poet: PoetMeta, form: string): number {
           b.slug === 'golestan' ||
           b.slug === 'mavaez' ||
           b.slug === 'dastanha' ||
-          /نثر|گلستان|مواعظ|رسا[ئا]ل|تاریخ|مقاله|مقامات|معارف/.test(b.title),
+          PROSE_BOOK_TITLE_RE.test(b.title),
       )
     ) {
       return 3;
@@ -247,6 +251,25 @@ function poetMatchesFormHint(poet: PoetMeta, form: string): number {
   return 0;
 }
 
+function bookMatchesFormHint(poet: PoetMeta, book: BookMeta, form: string): boolean {
+  if (form === 'شعر نو') {
+    if (book.slug === 'ashaar-no' || book.title.includes('نو') || book.title.includes('سپید')) {
+      return true;
+    }
+    return FREE_VERSE_ERA_RE.test(poet.era) && /^book-\d+$/.test(book.slug);
+  }
+  if (form === 'نثر') {
+    return (
+      book.slug === 'golestan' ||
+      book.slug === 'mavaez' ||
+      book.slug === 'dastanha' ||
+      PROSE_BOOK_TITLE_RE.test(book.title)
+    );
+  }
+  const slugHints = FORM_TO_BOOK_SLUG_HINTS[form] ?? [];
+  return slugHints.includes(book.slug) || book.title.includes(form);
+}
+
 function chooseBookForPoet(
   poet: PoetMeta,
   preferredForms: string[],
@@ -259,15 +282,14 @@ function chooseBookForPoet(
 
   const matchingBooks: BookMeta[] = [];
   for (const form of preferredForms) {
-    const slugHints = FORM_TO_BOOK_SLUG_HINTS[form] ?? [];
     for (const b of availableBooks) {
-      if (slugHints.includes(b.slug) || b.title.includes(form)) {
+      if (bookMatchesFormHint(poet, b, form) && !matchingBooks.includes(b)) {
         matchingBooks.push(b);
       }
     }
   }
 
-  if (matchingBooks.length > 0 && Math.random() < (hasPinnedForms ? 0.92 : 0.72)) {
+  if (matchingBooks.length > 0 && Math.random() < (hasPinnedForms ? 0.95 : 0.72)) {
     return pickRandom(matchingBooks);
   }
 
@@ -304,6 +326,7 @@ interface ScoringScaleContext {
   maxMeterScore: number;
   pinnedThemesSet: Set<string>;
   pinnedFormsSet: Set<string>;
+  dislikedThemesSet: Set<string>;
   hasExplicitOrInferredTaste: boolean;
 }
 
@@ -318,6 +341,9 @@ function createScoringContext(profile: ReadingTasteProfile): ScoringScaleContext
 
   const pinnedThemesSet = new Set(profile.pinnedThemes);
   const pinnedFormsSet = new Set(profile.pinnedForms);
+  const dislikedThemesSet = new Set(
+    profile.dislikedThemes.filter((t) => !pinnedThemesSet.has(t)),
+  );
   const hasAnyPositive = (map: Record<string, number>) =>
     Object.values(map).some((v) => v > 0);
 
@@ -328,6 +354,7 @@ function createScoringContext(profile: ReadingTasteProfile): ScoringScaleContext
     maxMeterScore: maxPositive(profile.meters),
     pinnedThemesSet,
     pinnedFormsSet,
+    dislikedThemesSet,
     hasExplicitOrInferredTaste:
       pinnedThemesSet.size > 0 ||
       pinnedFormsSet.size > 0 ||
@@ -355,6 +382,7 @@ function scorePoemForTaste(
   const matchedThemes: string[] = [];
   let pinnedThemeMatches = 0;
   let inferredThemeNormSum = 0;
+  let themePenalty = 0;
 
   for (const theme of poem.themes) {
     if (ctx.pinnedThemesSet.has(theme)) {
@@ -367,6 +395,8 @@ function scorePoemForTaste(
       if (!matchedThemes.includes(theme)) {
         matchedThemes.push(theme);
       }
+    } else if (!ctx.pinnedThemesSet.has(theme) && (tScore < 0 || ctx.dislikedThemesSet.has(theme))) {
+      themePenalty += ctx.dislikedThemesSet.has(theme) ? 14 : Math.min(12, Math.abs(tScore) * 2);
     }
   }
 
@@ -380,20 +410,25 @@ function scorePoemForTaste(
   } else if (inferredThemeNormSum > 0) {
     score += Math.min(50, inferredThemeNormSum * 36);
   }
+  if (themePenalty > 0) {
+    score -= Math.min(28, themePenalty);
+  }
 
-  // 2. Forms (up to 25 pts / 25%)
+  // 2. Forms (up to 25 pts / 25%) — pinned forms strictly outrank non-pinned forms
   const formScore = profile.forms[poem.form] ?? 0;
   let matchedForm = false;
   if (ctx.pinnedFormsSet.size > 0) {
     if (ctx.pinnedFormsSet.has(poem.form)) {
-      score += 25;
+      score += 32;
       matchedForm = true;
     } else {
-      score -= 10;
+      score -= 80;
     }
   } else if (formScore > 0) {
     score += Math.min(25, (formScore / ctx.maxFormScore) * 25);
     matchedForm = true;
+  } else if (formScore < 0) {
+    score -= Math.min(14, Math.abs(formScore) * 2);
   } else if (poem.form === 'غزل' || poem.form === 'رباعی' || poem.form === 'دوبیتی') {
     score += 1.5;
   }
@@ -487,9 +522,12 @@ function formatTasteReason(cand: ScoredCandidate, hasProfile: boolean): {
   };
 }
 
+let cardSeq = 0;
+
 function makeCardId(poemId: string, coupletIndex: number): string {
+  cardSeq += 1;
   const nonce = Math.random().toString(36).slice(2, 7);
-  return `${poemId}:${coupletIndex}:${nonce}`;
+  return `${poemId}:${coupletIndex}:${cardSeq}:${nonce}`;
 }
 
 function toCardItem(cand: ScoredCandidate, hasProfile: boolean): ForYouCardItem {
@@ -683,15 +721,20 @@ export async function generateForYouBatch(
 
   const dislikedPoetsSet = new Set(profile.dislikedPoets);
   const excludedFormsSet = new Set(profile.excludedForms);
-  const excludedThemesSet = new Set([...profile.excludedThemes, ...profile.dislikedThemes]);
+  const pinnedThemesSet = new Set(profile.pinnedThemes);
+  const excludedThemesSet = new Set(
+    profile.excludedThemes.filter((t) => !pinnedThemesSet.has(t)),
+  );
   const seenSet = new Set<string>(profile.seenPoemIds);
   if (options.extraSeenPoemIds) {
     for (const id of options.extraSeenPoemIds) seenSet.add(id);
   }
 
-  const eligiblePoets = manifest.poets.filter(
-    (p) => p.slug !== 'sadgh-hdait' && p.books.length > 0 && !dislikedPoetsSet.has(p.slug),
+  const allPoets = manifest.poets.filter(
+    (p) => p.slug !== 'sadgh-hdait' && p.books.length > 0,
   );
+  const nonDislikedPoets = allPoets.filter((p) => !dislikedPoetsSet.has(p.slug));
+  const eligiblePoets = nonDislikedPoets.length > 0 ? nonDislikedPoets : allPoets;
   if (!eligiblePoets.length) return [];
 
   const topPoetEntries = getTopWeightedKeys(profile.poets, 6, profile.dislikedPoets);
@@ -781,12 +824,28 @@ export async function generateForYouBatch(
         ? unseenAny
         : eligiblePoets.filter((p) => !usedTasteSlugs.has(p.slug));
 
+  const serendipityPoolByForm =
+    excludedFormsSet.size > 0 && preferredForms.length > 0
+      ? serendipityBasePool.filter((p) =>
+          preferredForms.some((f) => poetMatchesFormHint(p, f) > 0),
+        )
+      : serendipityBasePool;
+
   const serendipityPoets = shuffleArray(
-    serendipityBasePool.length > 0 ? serendipityBasePool : eligiblePoets,
-  ).slice(0, serendipityTargetCount + 3);
+    serendipityPoolByForm.length > 0
+      ? serendipityPoolByForm
+      : serendipityBasePool.length > 0
+        ? serendipityBasePool
+        : eligiblePoets,
+  ).slice(0, serendipityTargetCount + 4);
 
   const serendipityChunkTargets: ChunkTarget[] = serendipityPoets.map((poet) => {
-    const book = chooseBookForPoet(poet, preferredForms, excludedFormsSet, false);
+    const book = chooseBookForPoet(
+      poet,
+      preferredForms,
+      excludedFormsSet,
+      excludedFormsSet.size > 0 && hasPinnedForms,
+    );
     const chunk = pickRandom(book.chunks);
     return { poet, book, chunkFile: chunk.file };
   });
@@ -835,53 +894,90 @@ export async function generateForYouBatch(
     return okForm && okTheme;
   }).length;
 
+  let wave2Payloads: PromiseSettledResult<Awaited<ReturnType<typeof loadBookChunk>>>[] = [];
+  const wave2Targets: ChunkTarget[] = [];
+
   if (strongPinnedMatchCount < tasteTargetCount && (hasPinnedForms || hasPinnedThemes)) {
-    const extraPool = shuffleArray(eligiblePoets)
+    const formMatchedPool = hasPinnedForms
+      ? shuffleArray(eligiblePoets)
+          .filter((p) => preferredForms.some((f) => poetMatchesFormHint(p, f) >= 2))
+          .slice(0, 14)
+      : [];
+    const fallbackPool = shuffleArray(eligiblePoets)
       .filter((p) => {
         if (hasPinnedForms) {
           return preferredForms.some((f) => poetMatchesFormHint(p, f) > 0);
         }
         return !usedTasteSlugs.has(p.slug);
       })
-      .slice(0, 8);
+      .slice(0, 12);
+    const extraPool = formMatchedPool.length > 0 ? formMatchedPool : fallbackPool;
 
-    const wave2Targets: ChunkTarget[] = [];
     for (const poet of extraPool) {
-      const book = chooseBookForPoet(poet, preferredForms, excludedFormsSet, hasPinnedForms);
-      const remainingChunks = book.chunks.filter((c) => !loadedChunkFiles.has(c.file));
+      const nonEmpty = poet.books.filter((b) => b.chunks.length > 0 && b.poem_count > 0);
+      const booksPool = nonEmpty.length > 0 ? nonEmpty : poet.books;
+      const matchingBooks = hasPinnedForms
+        ? booksPool.filter((b) =>
+            preferredForms.some((f) => bookMatchesFormHint(poet, b, f)),
+          )
+        : [];
+      const candidateBooks = matchingBooks.length > 0 ? matchingBooks : [
+        chooseBookForPoet(poet, preferredForms, excludedFormsSet, hasPinnedForms),
+      ];
+      const remainingChunks = candidateBooks.flatMap((b) =>
+        b.chunks
+          .filter((c) => !loadedChunkFiles.has(c.file))
+          .map((c) => ({ book: b, chunk: c })),
+      );
       if (!remainingChunks.length) continue;
-      const chunk = pickRandom(remainingChunks);
-      loadedChunkFiles.add(chunk.file);
-      wave2Targets.push({ poet, book, chunkFile: chunk.file });
+      const pickedChunk = pickRandom(remainingChunks);
+      loadedChunkFiles.add(pickedChunk.chunk.file);
+      wave2Targets.push({
+        poet,
+        book: pickedChunk.book,
+        chunkFile: pickedChunk.chunk.file,
+      });
     }
 
     if (wave2Targets.length > 0) {
-      const wave2Payloads = await Promise.allSettled(
+      wave2Payloads = await Promise.allSettled(
         wave2Targets.map((t) => loadBookChunk(t.chunkFile)),
       );
       collectCandidates(wave2Payloads, wave2Targets);
     }
   }
 
-  // Last-resort relaxation if seenSet exhausted everything in a very narrow filter
-  if (scoredTaste.length === 0) {
-    tastePayloads.forEach((res, idx) => {
-      if (res.status !== 'fulfilled') return;
-      const { poet, book } = tasteChunkTargets[idx];
-      for (const poem of res.value.poems) {
-        if (excludedFormsSet.has(poem.form)) continue;
-        if (poem.themes.some((t) => excludedThemesSet.has(t))) continue;
-        const picked = pickDisplayCouplets(poem, allowProse);
-        if (!picked) continue;
-        const scored = scorePoemForTaste(poet, poem, profile, bahrScores, scoringCtx);
-        scoredTaste.push({
-          ...scored,
-          book,
-          couplets: picked.couplets,
-          coupletIndex: picked.coupletIndex,
-        });
-      }
-    });
+  // Last-resort relaxation if seenSet exhausted candidates in a very narrow filter
+  if (scoredTaste.length < tasteTargetCount) {
+    const existingIds = new Set(scoredTaste.map((c) => c.poem.id));
+    const relaxFrom = (
+      payloads: PromiseSettledResult<Awaited<ReturnType<typeof loadBookChunk>>>[],
+      targets: ChunkTarget[],
+    ) => {
+      payloads.forEach((res, idx) => {
+        if (res.status !== 'fulfilled') return;
+        const { poet, book } = targets[idx];
+        for (const poem of res.value.poems) {
+          if (existingIds.has(poem.id)) continue;
+          if (excludedFormsSet.has(poem.form)) continue;
+          if (poem.themes.some((t) => excludedThemesSet.has(t))) continue;
+          const picked = pickDisplayCouplets(poem, allowProse);
+          if (!picked) continue;
+          existingIds.add(poem.id);
+          const scored = scorePoemForTaste(poet, poem, profile, bahrScores, scoringCtx);
+          scoredTaste.push({
+            ...scored,
+            book,
+            couplets: picked.couplets,
+            coupletIndex: picked.coupletIndex,
+          });
+        }
+      });
+    };
+    relaxFrom(tastePayloads, tasteChunkTargets);
+    if (wave2Payloads.length > 0) {
+      relaxFrom(wave2Payloads, wave2Targets);
+    }
   }
 
   scoredTaste.sort((a, b) => b.score - a.score);

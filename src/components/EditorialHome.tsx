@@ -5,7 +5,7 @@ import {
   BookOpen,
   Compass,
   Feather,
-  HelpCircle,
+  Library,
   MessageCircle,
   MessageSquare,
   Search,
@@ -118,10 +118,11 @@ export function EditorialHome({
       icon: <Search size={17} />,
     },
     {
-      id: 'guide',
-      title: 'معرفی امکانات سایت',
-      desc: 'راهنمای کامل قابلیت‌های ایوان برای علاقه‌مندان، شاعران، دانش‌آموزان و اساتید ادبیات',
-      icon: <HelpCircle size={17} />,
+      id: 'resources',
+      title: 'نسخ خطی و موسیقی‌ها',
+      desc: 'پیوندها و منابع تکمیلی تمامی آثار؛ مرور نسخه‌های خطی و آهنگ‌های اجراشده به تفکیک سخنور، کتاب و اثر',
+      meta: 'منابع تکمیلی',
+      icon: <Library size={17} />,
     },
   ];
 

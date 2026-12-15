@@ -111,28 +111,43 @@ export function segmentHemistichSyllables(hemistich: string): string[] {
   return chunks;
 }
 
-/** Build structured visual scansion feet (ارکان) from a hemistich + meter_hint. */
-export function buildOfflineVisualScansion(
+function normalizeScansionToken(token: string): 'U' | '—' | null {
+  if (token === 'U' || token === 'u' || token === '∪') return 'U';
+  if (token === '—' || token === '-' || token === '–' || token === '_') return '—';
+  return null;
+}
+
+function parseScansionSymbolGroups(pattern: string): Array<Array<'U' | '—'>> {
+  const parts = pattern
+    .split('|')
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  return parts
+    .map((part) => {
+      const spaced = part
+        .split(/\s+/)
+        .map(normalizeScansionToken)
+        .filter((s): s is 'U' | '—' => s !== null);
+      if (spaced.length > 0) return spaced;
+      return Array.from(part)
+        .map(normalizeScansionToken)
+        .filter((s): s is 'U' | '—' => s !== null);
+    })
+    .filter((group) => group.length > 0);
+}
+
+function buildFeetFromSymbolGroups(
   hemistich: string,
-  meterHint: MeterHint | null,
-): OfflineScansionResult {
-  const meterName = meterHint?.meter_name ?? 'تقطیع تقریبی هجایی';
-  const pattern = meterHint?.scansion_pattern ?? '— U — — | — U — — | — U —';
-  const confidence = meterHint?.confidence ?? 0.5;
-
-  const patternParts = pattern.split('|').map((p) => p.trim()).filter(Boolean);
-  const arkanList =
-    METER_ARKAN_MAP[meterName] ??
-    patternParts.map((_, idx) => `رکن ${idx + 1}`);
-
+  symbolGroups: Array<Array<'U' | '—'>>,
+  arkanList: string[],
+): FootGroup[] {
+  if (!symbolGroups.length) return [];
   const rawSyllables = segmentHemistichSyllables(hemistich);
-  const symbolGroups = patternParts.map((part) =>
-    part.split(/\s+/).filter((s): s is 'U' | '—' => s === 'U' || s === '—'),
-  );
   const totalSymbols = symbolGroups.reduce((acc, g) => acc + g.length, 0) || 1;
 
   let cursor = 0;
-  const feet: FootGroup[] = symbolGroups.map((symbols, idx) => {
+  return symbolGroups.map((symbols, idx) => {
     const share = Math.max(
       1,
       Math.round((symbols.length / totalSymbols) * rawSyllables.length),
@@ -159,6 +174,40 @@ export function buildOfflineVisualScansion(
       syllables: aligned,
     };
   });
+}
+
+/** Build structured visual scansion feet (ارکان) from a hemistich + meter_hint. */
+export function buildOfflineVisualScansion(
+  hemistich: string,
+  meterHint: MeterHint | null,
+  form?: string,
+): OfflineScansionResult {
+  if (!meterHint || !meterHint.scansion_pattern) {
+    const meterName =
+      form === 'نثر'
+        ? 'نثر ادبی (بدون وزن عروضی)'
+        : form === 'شعر نو'
+          ? 'شعر نو (وزن نیمایی / آزاد)'
+          : 'وزن عروضی در نمایهٔ آفلاین ثبت نشده است';
+    return {
+      meterName,
+      arkan: '',
+      pattern: '',
+      confidence: 0,
+      feet: [],
+    };
+  }
+
+  const meterName = meterHint.meter_name;
+  const pattern = meterHint.scansion_pattern;
+  const confidence = meterHint.confidence ?? 0.5;
+
+  const symbolGroups = parseScansionSymbolGroups(pattern);
+  const arkanList =
+    METER_ARKAN_MAP[meterName] ??
+    symbolGroups.map((_, idx) => `رکن ${idx + 1}`);
+
+  const feet = buildFeetFromSymbolGroups(hemistich, symbolGroups, arkanList);
 
   return {
     meterName,
@@ -166,5 +215,45 @@ export function buildOfflineVisualScansion(
     pattern,
     confidence,
     feet,
+  };
+}
+
+/** Build structured visual scansion aligned to an AI-provided meter/arkan/pattern. */
+export function buildVisualScansionFromPattern(
+  hemistich: string,
+  meterName: string,
+  arkanText: string,
+  pattern: string,
+  fallbackScansion?: OfflineScansionResult,
+): OfflineScansionResult {
+  const symbolGroups = parseScansionSymbolGroups(pattern);
+  if (!symbolGroups.length) {
+    return (
+      fallbackScansion ?? {
+        meterName,
+        arkan: arkanText,
+        pattern,
+        confidence: 1,
+        feet: [],
+      }
+    );
+  }
+
+  const parsedArkan = arkanText
+    .split('|')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const arkanList =
+    parsedArkan.length === symbolGroups.length
+      ? parsedArkan
+      : METER_ARKAN_MAP[meterName] ??
+        symbolGroups.map((_, idx) => parsedArkan[idx] || `رکن ${idx + 1}`);
+
+  return {
+    meterName,
+    arkan: arkanList.join(' | '),
+    pattern: symbolGroups.map((g) => g.join(' ')).join(' | '),
+    confidence: 1,
+    feet: buildFeetFromSymbolGroups(hemistich, symbolGroups, arkanList),
   };
 }

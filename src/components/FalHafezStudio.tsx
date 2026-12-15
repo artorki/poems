@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronDown, ChevronUp, RotateCcw, Sparkles } from 'lucide-r
 import { loadBookPoems } from '../services/corpusService';
 import {
   getGasEndpoint,
-  interpretFalHafezWithGas,
+  interpretFalHafezWithGasDetailed,
   type FalAiResult,
 } from '../services/linguisticService';
 import type { CorpusManifest, PoemRecord, ReaderSettings } from '../types/corpus';
@@ -68,6 +68,7 @@ export function FalHafezStudio({ manifest, settings, onOpenPoem }: FalHafezStudi
   const [aiFal, setAiFal] = useState<FalAiResult | null>(null);
   const [aiFalError, setAiFalError] = useState<string>('');
   const [loadingAiFal, setLoadingAiFal] = useState(false);
+  const hasGas = Boolean(getGasEndpoint());
   const falReqIdRef = useRef(0);
 
   const hafezPoet = manifest.poets.find((p) => p.slug === 'hafez');
@@ -158,28 +159,38 @@ export function FalHafezStudio({ manifest, settings, onOpenPoem }: FalHafezStudi
     const reqId = ++falReqIdRef.current;
     setLoadingAiFal(true);
     setAiFalError('');
-    const shahedPair = revealed.poem.couplets[revealed.shahedIndex] ?? revealed.poem.couplets[0];
-    const openingPair = revealed.poem.couplets[0];
-    const res = await interpretFalHafezWithGas({
-      poemId: revealed.poem.id,
-      shahedIndex: revealed.shahedIndex,
-      poemTitle: revealed.poem.title,
-      opening: openingPair[1] ? `${openingPair[0]} / ${openingPair[1]}` : openingPair[0],
-      shahed: shahedPair[1] ? `${shahedPair[0]} / ${shahedPair[1]}` : shahedPair[0],
-    });
-    if (falReqIdRef.current !== reqId) return;
-    setLoadingAiFal(false);
-    if (res) {
-      setAiFal(res);
-    } else {
-      setAiFalError('دریافت تعبیر هوشمند میسر نشد؛ لطفاً اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.');
+    try {
+      const shahedPair = revealed.poem.couplets[revealed.shahedIndex] ?? revealed.poem.couplets[0];
+      const openingPair = revealed.poem.couplets[0];
+      const res = await interpretFalHafezWithGasDetailed({
+        poemId: revealed.poem.id,
+        shahedIndex: revealed.shahedIndex,
+        poemTitle: revealed.poem.title,
+        opening: openingPair[1] ? `${openingPair[0]} / ${openingPair[1]}` : openingPair[0],
+        shahed: shahedPair[1] ? `${shahedPair[0]} / ${shahedPair[1]}` : shahedPair[0],
+      });
+      if (falReqIdRef.current !== reqId) return;
+      setLoadingAiFal(false);
+      if (res.result) {
+        setAiFal(res.result);
+      } else {
+        setAiFalError(
+          res.error ||
+            'دریافت تعبیر هوشمند میسر نشد؛ لطفاً اتصال اینترنت را بررسی کرده و دوباره تلاش کنید.',
+        );
+      }
+    } catch {
+      if (falReqIdRef.current !== reqId) return;
+      setLoadingAiFal(false);
+      setAiFalError(
+        'دریافت تعبیر هوشمند با خطای غیرمنتظره مواجه شد. لطفاً دوباره تلاش کنید.',
+      );
     }
   };
 
   const radius = 78;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - holdProgress);
-  const hasGas = Boolean(getGasEndpoint());
 
   return (
     <main className="fal-canvas">

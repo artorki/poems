@@ -309,6 +309,7 @@
 
 /* Full-Viewport Vertical Snap-Scroll Feed */
 .foryou-snap-viewport {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -547,6 +548,10 @@
 @media (max-width: 720px) {
   .foryou-top-strip-inner {
     padding: 0.45rem 0.85rem;
+  }
+
+  .foryou-taste-panel {
+    max-height: 48dvh;
   }
 
   .foryou-taste-panel-inner {

@@ -6,7 +6,7 @@ interface BrandLogoProps {
 
 /**
  * Geometric vector brand mark ("ایوان") rendered with theme-aware CSS tokens:
- * header shows only the arch mark in Jade (--accent-jade);
+ * header shows only the arch mark in elevated surface (--bg-elevated), matching the inside of the header menu button;
  * hero shows both the arch and Kufic wordmark in Jade (--accent-jade).
  */
 export function BrandLogo({

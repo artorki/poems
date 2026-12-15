@@ -5,6 +5,7 @@ import type {
   DeepSearchHit,
   DeepSearchTarget,
 } from '../types/corpus';
+import { resolveAppBaseUrl } from '../utils/baseUrl';
 import { includesPersianLoose, isProseLikeHemistich, normalizePersian, toPersianDigits } from '../utils/persian';
 
 interface SearchStudioProps {
@@ -104,8 +105,11 @@ function renderHighlighted(text: string, rawQuery: string): React.ReactNode {
   );
 }
 
+const PAGE_SIZE = 80;
+
 export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
   const [query, setQuery] = useState('');
+  const [submittedQuery, setSubmittedQuery] = useState('');
   const [target, setTarget] = useState<DeepSearchTarget>('couplet');
   const [poetSlug, setPoetSlug] = useState('');
   const [bookSlug, setBookSlug] = useState('');
@@ -115,7 +119,15 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
 
   const [hits, setHits] = useState<DeepSearchHit[]>([]);
   const [searching, setSearching] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [progress, setProgress] = useState({ scanned: 0, total: 0 });
+  const [totalMatches, setTotalMatches] = useState(0);
+  const [matchedPoetCount, setMatchedPoetCount] = useState(0);
+  const [verifiedPoetCount, setVerifiedPoetCount] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [exactTotals, setExactTotals] = useState(false);
+  const [stage, setStage] = useState<'scanning' | 'verifying' | 'done'>('scanning');
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const [hasSearched, setHasSearched] = useState(false);
 
   const workerRef = useRef<Worker | null>(null);
@@ -136,7 +148,7 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
     });
     worker.postMessage({
       type: 'init',
-      baseUrl: document.baseURI,
+      baseUrl: resolveAppBaseUrl(),
     });
     worker.onmessage = (
       event: MessageEvent<{
@@ -146,13 +158,26 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
         total: number;
         hits: DeepSearchHit[];
         done: boolean;
+        totalMatches?: number;
+        matchedPoetCount?: number;
+        verifiedPoetCount?: number;
+        hasMore?: boolean;
+        exactTotals?: boolean;
+        stage?: 'scanning' | 'verifying' | 'done';
       }>,
     ) => {
       if (event.data.type === 'progress' && event.data.requestId === reqIdRef.current) {
         setHits(event.data.hits);
         setProgress({ scanned: event.data.scanned, total: event.data.total });
+        setTotalMatches(event.data.totalMatches ?? event.data.hits.length);
+        setMatchedPoetCount(event.data.matchedPoetCount ?? 0);
+        setVerifiedPoetCount(event.data.verifiedPoetCount ?? event.data.matchedPoetCount ?? 0);
+        setHasMore(Boolean(event.data.hasMore));
+        setExactTotals(Boolean(event.data.exactTotals));
+        setStage(event.data.stage ?? (event.data.done ? 'done' : 'scanning'));
         if (event.data.done) {
           setSearching(false);
+          setLoadingMore(false);
         }
       }
     };
@@ -171,13 +196,22 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
     const nextId = ++reqIdRef.current;
     setHasSearched(true);
     setSearching(true);
+    setLoadingMore(false);
+    setSubmittedQuery(query);
+    setLimit(PAGE_SIZE);
     setHits([]);
     setProgress({ scanned: 0, total: 0 });
+    setTotalMatches(0);
+    setMatchedPoetCount(0);
+    setVerifiedPoetCount(0);
+    setHasMore(false);
+    setExactTotals(false);
+    setStage('scanning');
 
     workerRef.current.postMessage({
       type: 'search',
       requestId: nextId,
-      baseUrl: document.baseURI,
+      baseUrl: resolveAppBaseUrl(),
       manifest,
       params: {
         query,
@@ -187,8 +221,21 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
         form,
         meter,
         theme,
-        limit: 80,
+        limit: PAGE_SIZE,
       },
+    });
+  };
+
+  const handleLoadMore = () => {
+    if (!workerRef.current || searching || loadingMore || !hasMore) return;
+    const nextLimit = limit + PAGE_SIZE;
+    setLimit(nextLimit);
+    setLoadingMore(true);
+    setSearching(true);
+    workerRef.current.postMessage({
+      type: 'paginate',
+      requestId: reqIdRef.current,
+      limit: nextLimit,
     });
   };
 
@@ -196,15 +243,24 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
     const cancelId = ++reqIdRef.current;
     workerRef.current?.postMessage({ type: 'cancel', requestId: cancelId });
     setQuery('');
+    setSubmittedQuery('');
     setPoetSlug('');
     setBookSlug('');
     setForm('');
     setMeter('');
     setTheme('');
+    setLimit(PAGE_SIZE);
     setHits([]);
     setProgress({ scanned: 0, total: 0 });
+    setTotalMatches(0);
+    setMatchedPoetCount(0);
+    setVerifiedPoetCount(0);
+    setHasMore(false);
+    setExactTotals(false);
+    setStage('scanning');
     setHasSearched(false);
     setSearching(false);
+    setLoadingMore(false);
   };
 
   return (
@@ -358,6 +414,8 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
+            gap: '0.75rem',
+            flexWrap: 'wrap',
             paddingBottom: '0.75rem',
             borderBottom: '1px solid var(--border-strong)',
             fontSize: '0.82rem',
@@ -366,10 +424,20 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
         >
           <span>
             {searching
-              ? `در حال پیمایش پرونده‌ها (${toPersianDigits(progress.scanned)} از ${toPersianDigits(progress.total)})...`
-              : `${toPersianDigits(hits.length)} نتیجه یافت شد`}
+              ? stage === 'scanning'
+                ? `در حال پیمایش آثار ${poetSlug ? 'سخنور انتخابی' : `${toPersianDigits(manifest.poets.length)} سخنور`} (${toPersianDigits(progress.scanned)} از ${toPersianDigits(progress.total)})...`
+                : `در حال استخراج و تطبیق ابیات (${toPersianDigits(hits.length)} نتیجه${verifiedPoetCount > 0 ? ` در ${toPersianDigits(verifiedPoetCount)} سخنور` : ''})...`
+              : hits.length === 0
+                ? '۰ نتیجه یافت شد'
+                : !hasMore
+                  ? `${toPersianDigits(hits.length)} نتیجه در ${toPersianDigits(matchedPoetCount)} سخنور یافت شد`
+                  : exactTotals
+                    ? `نمایش ${toPersianDigits(hits.length)} از ${toPersianDigits(totalMatches)} نتیجه در ${toPersianDigits(matchedPoetCount)} سخنور`
+                    : `نمایش ${toPersianDigits(hits.length)} نتیجه در ${toPersianDigits(verifiedPoetCount)} سخنور (از ${toPersianDigits(totalMatches)} اثر نامزد در ${toPersianDigits(matchedPoetCount)} سخنور)`}
           </span>
-          {hits.length >= 80 && <span>نمایش ۸۰ نتیجهٔ نخست — برای دقت بیشتر فیلتر سخنور یا قالب بیفزایید.</span>}
+          {hasMore && !searching && (
+            <span>نتایج از میان همهٔ سخنوران هم‌راستا به نوبت نمایش داده می‌شوند.</span>
+          )}
         </div>
       )}
 
@@ -425,7 +493,7 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
                         {showLeadingEllipsis && (
                           <span className="prose-excerpt-ellipsis" aria-hidden="true">… </span>
                         )}
-                        {renderHighlighted(line, query)}
+                        {renderHighlighted(line, submittedQuery)}
                         {showTrailingEllipsis && (
                           <span className="prose-excerpt-ellipsis" aria-hidden="true"> …</span>
                         )}
@@ -436,17 +504,33 @@ export function SearchStudio({ manifest, onOpenPoem }: SearchStudioProps) {
               ) : (
                 <div className="search-hit-verses">
                   <span className={`hit-hemistich${isProseLikeHemistich(hit.m1) ? ' hemistich-prose' : ''}`}>
-                    {renderHighlighted(hit.m1, query)}
+                    {renderHighlighted(hit.m1, submittedQuery)}
                   </span>
                   {hit.m2 && (
                     <span className={`hit-hemistich${isProseLikeHemistich(hit.m2) ? ' hemistich-prose' : ''}`}>
-                      {renderHighlighted(hit.m2, query)}
+                      {renderHighlighted(hit.m2, submittedQuery)}
                     </span>
                   )}
                 </div>
               )}
             </article>
           ))}
+          {hasMore && (
+            <div style={{ padding: '1.5rem 0 0.5rem', display: 'flex', justifyContent: 'center' }}>
+              <button
+                type="button"
+                className="editorial-btn editorial-btn-ruby"
+                onClick={handleLoadMore}
+                disabled={searching}
+              >
+                {loadingMore
+                  ? 'در حال بارگذاری نتایج بیشتر...'
+                  : exactTotals
+                    ? `نمایش نتایج بیشتر (${toPersianDigits(hits.length)} از ${toPersianDigits(totalMatches)})`
+                    : `نمایش نتایج بیشتر (${toPersianDigits(hits.length)} نمایش‌داده‌شده)`}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </main>

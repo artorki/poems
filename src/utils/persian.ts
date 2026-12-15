@@ -170,6 +170,19 @@ export function tokenizeHemistichWithRhyme(
 const COMBINING_MARKS_RE = /[\u064b-\u065f\u0670\u06d6-\u06ed]/g;
 
 /**
+ * Clean punctuation, tatweel, invisible marks, and edge ZWNJ around a clicked
+ * or selected Persian word while preserving internal ZWNJ for readable display.
+ */
+export function cleanClickedPersianWord(word: string): string {
+  return String(word || '')
+    .replace(/[\u061c\u200b\u200d-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640]/g, '')
+    .replace(/[.,،؛:؟!«»"'()[\]{}\-—–…□*•·/\\٬٫‹›‘’“”]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s\u200c]+|[\s\u200c]+$/g, '')
+    .trim();
+}
+
+/**
  * Distinguish genuine classical poetic hemistichs from mistagged multi-sentence
  * prose paragraphs/notes inside corpus couplets so only prose wraps onto multiple lines.
  */

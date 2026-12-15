@@ -9,8 +9,7 @@ import type {
   PoetMeta,
   ThemesCatalogPayload,
 } from '../types/corpus';
-
-const DATA_ROOT = './data';
+import { buildDataUrl } from '../utils/baseUrl';
 
 let manifestPromise: Promise<CorpusManifest> | null = null;
 let themesPromise: Promise<ThemesCatalogPayload> | null = null;
@@ -20,7 +19,7 @@ const moshaerehCache = new Map<string, Promise<MoshaerehLetterPayload>>();
 const poetBioCache = new Map<string, Promise<string>>();
 
 async function fetchJson<T>(relativePath: string): Promise<T> {
-  const url = `${DATA_ROOT}/${relativePath.replace(/^\/+/, '')}`;
+  const url = buildDataUrl(relativePath);
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`خطا در بارگذاری پرونده (${response.status}): ${relativePath}`);

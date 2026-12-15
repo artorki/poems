@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Ban,
@@ -229,6 +229,7 @@ export function ForYouFeed({
     getReadingTasteProfile(),
   );
   const [themeOptions, setThemeOptions] = useState<string[]>([...DEFAULT_THEME_NAMES]);
+  const [replaceVersion, setReplaceVersion] = useState(0);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const cardSlotRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -236,6 +237,9 @@ export function ForYouFeed({
   const loadingMoreRef = useRef(false);
   const dwellRecordedCardIdsRef = useRef<Set<string>>(new Set());
   const replaceRequestIdRef = useRef(0);
+  const appendRequestIdRef = useRef(0);
+  const programmaticScrollRef = useRef<{ index: number; until: number } | null>(null);
+  const lessScrollTimerRef = useRef<number | null>(null);
   const cardsRef = useRef<ForYouCardItem[]>([]);
   cardsRef.current = cards;
 
@@ -271,13 +275,25 @@ export function ForYouFeed({
   const loadBatch = useCallback(
     async (mode: 'replace' | 'append') => {
       if (mode === 'append' && loadingMoreRef.current) return;
-      let requestId = replaceRequestIdRef.current;
+      const expectedReplaceId =
+        mode === 'replace' ? replaceRequestIdRef.current + 1 : replaceRequestIdRef.current;
+      let appendId = appendRequestIdRef.current;
+
       if (mode === 'replace') {
-        requestId = replaceRequestIdRef.current + 1;
-        replaceRequestIdRef.current = requestId;
+        replaceRequestIdRef.current = expectedReplaceId;
+        appendRequestIdRef.current += 1;
+        loadingMoreRef.current = false;
+        programmaticScrollRef.current = null;
+        if (lessScrollTimerRef.current !== null) {
+          window.clearTimeout(lessScrollTimerRef.current);
+          lessScrollTimerRef.current = null;
+        }
+        setLoadingMore(false);
         setLoadingInitial(true);
         setError(null);
       } else {
+        appendId = appendRequestIdRef.current + 1;
+        appendRequestIdRef.current = appendId;
         loadingMoreRef.current = true;
         setLoadingMore(true);
       }
@@ -294,7 +310,7 @@ export function ForYouFeed({
           recentPoetSlugs,
         });
 
-        if (mode === 'replace' && replaceRequestIdRef.current !== requestId) {
+        if (replaceRequestIdRef.current !== expectedReplaceId) {
           return;
         }
 
@@ -306,22 +322,20 @@ export function ForYouFeed({
           setCards(batch);
           setActiveIndex(0);
           setFeedbackMap({});
-          if (viewportRef.current) {
-            viewportRef.current.scrollTo({ top: 0 });
-          }
+          setReplaceVersion((v) => v + 1);
         } else if (batch.length > 0) {
           setCards((prev) => [...prev, ...batch]);
         }
       } catch (err: unknown) {
-        if (mode === 'replace' && replaceRequestIdRef.current === requestId) {
+        if (mode === 'replace' && replaceRequestIdRef.current === expectedReplaceId) {
           setError(err instanceof Error ? err.message : 'خطا در ساخت چینش پیشنهادی');
         }
       } finally {
         if (mode === 'replace') {
-          if (replaceRequestIdRef.current === requestId) {
+          if (replaceRequestIdRef.current === expectedReplaceId) {
             setLoadingInitial(false);
           }
-        } else {
+        } else if (appendRequestIdRef.current === appendId) {
           loadingMoreRef.current = false;
           setLoadingMore(false);
         }
@@ -332,12 +346,28 @@ export function ForYouFeed({
 
   useEffect(() => {
     loadBatch('replace');
+    return () => {
+      if (lessScrollTimerRef.current !== null) {
+        window.clearTimeout(lessScrollTimerRef.current);
+      }
+    };
   }, [loadBatch]);
 
-  // Track which card is currently snapped in view
+  // Reset scroll to the first card instantaneously whenever a replacement batch mounts
+  useLayoutEffect(() => {
+    if (loadingInitial || replaceVersion === 0) return;
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    viewport.style.scrollBehavior = 'auto';
+    viewport.scrollTop = 0;
+    viewport.style.scrollBehavior = '';
+  }, [replaceVersion, loadingInitial]);
+
+  // Track which card is currently snapped in view (re-attach whenever cards or viewport mount state changes)
   useEffect(() => {
+    cardSlotRefs.current.length = cards.length;
     const root = viewportRef.current;
-    if (!root || !cards.length) return;
+    if (loadingInitial || !root || !cards.length) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -353,6 +383,15 @@ export function ForYouFeed({
           }
         }
         if (bestIdx >= 0 && bestRatio >= 0.55) {
+          const prog = programmaticScrollRef.current;
+          if (prog && Date.now() < prog.until) {
+            if (bestIdx === prog.index) {
+              programmaticScrollRef.current = null;
+              setActiveIndex(bestIdx);
+            }
+            return;
+          }
+          programmaticScrollRef.current = null;
           setActiveIndex(bestIdx);
         }
       },
@@ -364,27 +403,30 @@ export function ForYouFeed({
     });
 
     return () => observer.disconnect();
-  }, [cards.length]);
+  }, [cards, loadingInitial]);
+
+  const activeCard = cards[activeIndex];
+  const activeCardId = activeCard?.cardId;
 
   // Mark seen quickly & record passive dwell signal if user stays on a card
   useEffect(() => {
-    const activeCard = cards[activeIndex];
-    if (!activeCard) return;
+    const card = cardsRef.current[activeIndex];
+    if (!card || !activeCardId) return;
 
     const seenTimer = window.setTimeout(() => {
-      markPoemSeen(activeCard.poemId);
+      markPoemSeen(card.poemId);
     }, 900);
 
     const dwellTimer = window.setTimeout(() => {
-      if (dwellRecordedCardIdsRef.current.has(activeCard.cardId)) return;
-      dwellRecordedCardIdsRef.current.add(activeCard.cardId);
+      if (dwellRecordedCardIdsRef.current.has(card.cardId)) return;
+      dwellRecordedCardIdsRef.current.add(card.cardId);
       recordReadSignal({
-        poetSlug: activeCard.poetSlug,
-        poetName: activeCard.poetName,
-        poemId: activeCard.poemId,
-        form: activeCard.form,
-        meterName: activeCard.meterName,
-        themes: activeCard.themes,
+        poetSlug: card.poetSlug,
+        poetName: card.poetName,
+        poemId: card.poemId,
+        form: card.form,
+        meterName: card.meterName,
+        themes: card.themes,
         dwellMs: 4500,
       });
       refreshTasteSnapshot();
@@ -394,7 +436,7 @@ export function ForYouFeed({
       window.clearTimeout(seenTimer);
       window.clearTimeout(dwellTimer);
     };
-  }, [cards, activeIndex, refreshTasteSnapshot]);
+  }, [activeCardId, activeIndex, refreshTasteSnapshot]);
 
   // Auto-prefetch next batch as user nears the end
   useEffect(() => {
@@ -408,8 +450,14 @@ export function ForYouFeed({
     (targetIdx: number) => {
       const clamped = Math.max(0, Math.min(cards.length - 1, targetIdx));
       const el = cardSlotRefs.current[clamped];
+      const viewport = viewportRef.current;
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        programmaticScrollRef.current = { index: clamped, until: Date.now() + 650 };
+        if (viewport) {
+          viewport.scrollTo({ top: el.offsetTop, behavior: 'smooth' });
+        } else {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
         setActiveIndex(clamped);
       }
     },
@@ -450,41 +498,45 @@ export function ForYouFeed({
     if (!primary) return;
     const entryId = makeKashkoolId(card.poetSlug, card.poemId, card.coupletIndex);
 
-    if (savedIds.has(entryId)) {
-      await deleteKashkoolEntry(entryId);
-      setSavedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(entryId);
-        return next;
-      });
-    } else {
-      await saveKashkoolEntry({
-        id: entryId,
-        poetSlug: card.poetSlug,
-        poetName: card.poetName,
-        bookSlug: card.bookSlug,
-        poemId: card.poemId,
-        poemTitle: card.poemTitle,
-        coupletIndex: card.coupletIndex,
-        m1: primary[0],
-        m2: primary[1],
-        tags: card.themes.slice(0, 2),
-        note: '',
-        createdAt: Date.now(),
-      });
-      setSavedIds((prev) => new Set(prev).add(entryId));
-      recordStrongSignal(
-        {
+    try {
+      if (savedIds.has(entryId)) {
+        await deleteKashkoolEntry(entryId);
+        setSavedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(entryId);
+          return next;
+        });
+      } else {
+        await saveKashkoolEntry({
+          id: entryId,
           poetSlug: card.poetSlug,
           poetName: card.poetName,
+          bookSlug: card.bookSlug,
           poemId: card.poemId,
-          form: card.form,
-          meterName: card.meterName,
-          themes: card.themes,
-        },
-        'kashkool',
-      );
-      refreshTasteSnapshot();
+          poemTitle: card.poemTitle,
+          coupletIndex: card.coupletIndex,
+          m1: primary[0],
+          m2: primary[1],
+          tags: card.themes.slice(0, 2),
+          note: '',
+          createdAt: Date.now(),
+        });
+        setSavedIds((prev) => new Set(prev).add(entryId));
+        recordStrongSignal(
+          {
+            poetSlug: card.poetSlug,
+            poetName: card.poetName,
+            poemId: card.poemId,
+            form: card.form,
+            meterName: card.meterName,
+            themes: card.themes,
+          },
+          'kashkool',
+        );
+        refreshTasteSnapshot();
+      }
+    } catch {
+      // Ignore IndexedDB quota/private-mode errors without breaking feed
     }
   };
 
@@ -525,6 +577,7 @@ export function ForYouFeed({
   };
 
   const handleFeedback = (card: ForYouCardItem, idx: number, kind: FeedFeedbackKind) => {
+    if (feedbackMap[card.cardId] === kind) return;
     recordFeedFeedback(
       {
         poetSlug: card.poetSlug,
@@ -540,7 +593,11 @@ export function ForYouFeed({
     refreshTasteSnapshot();
 
     if (kind === 'less' && idx < cards.length - 1) {
-      window.setTimeout(() => {
+      if (lessScrollTimerRef.current !== null) {
+        window.clearTimeout(lessScrollTimerRef.current);
+      }
+      lessScrollTimerRef.current = window.setTimeout(() => {
+        lessScrollTimerRef.current = null;
         scrollToCard(idx + 1);
       }, 220);
     }
@@ -586,10 +643,7 @@ export function ForYouFeed({
 
   const getThemeState = (theme: string): ExplicitPreferenceState => {
     if (tasteProfile.pinnedThemes.includes(theme)) return 'pinned';
-    if (
-      tasteProfile.excludedThemes.includes(theme) ||
-      tasteProfile.dislikedThemes.includes(theme)
-    ) {
+    if (tasteProfile.excludedThemes.includes(theme)) {
       return 'excluded';
     }
     return 'neutral';
@@ -841,7 +895,7 @@ export function ForYouFeed({
 
             <div className="foryou-taste-foot">
               <span className="foryou-taste-privacy">
-                وزن اصلی پیشنهادها با موضوع و قالب دلخواه شماست و سخنوران تازه از میان ۲۸۰ شاعر نیز معرفی می‌شوند.
+                وزن اصلی پیشنهادها با موضوع و قالب دلخواه شماست و سخنوران تازه از میان {toPersianDigits(manifest.stats.poet_count)} شاعر نیز معرفی می‌شوند.
               </span>
               <button
                 type="button"

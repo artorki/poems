@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import type { CorpusManifest, SearchResultItem } from '../types/corpus';
+import { resolveAppBaseUrl } from '../utils/baseUrl';
 import { includesPersianLoose, normalizePersian, toPersianDigits } from '../utils/persian';
 
 interface CommandPaletteProps {
@@ -14,6 +15,10 @@ interface CommandPaletteProps {
 export function CommandPalette({ open, prewarm = false, manifest, onClose, onSelect }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [poemResults, setPoemResults] = useState<SearchResultItem[]>([]);
+  const [poemTotalMatches, setPoemTotalMatches] = useState(0);
+  const [poemPoetCount, setPoemPoetCount] = useState(0);
+  const [poemHasMore, setPoemHasMore] = useState(false);
+  const [poemLimit, setPoemLimit] = useState(20);
   const [isSearchingPoems, setIsSearchingPoems] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState(0);
 
@@ -40,16 +45,27 @@ export function CommandPalette({ open, prewarm = false, manifest, onClose, onSel
       }));
       worker.postMessage({
         type: 'init',
-        baseUrl: document.baseURI,
+        baseUrl: resolveAppBaseUrl(),
         shards: manifest.global_search_shards,
         poetNames,
         poetShards,
       });
       worker.onmessage = (
-        event: MessageEvent<{ type: string; requestId: number; items: SearchResultItem[]; done?: boolean }>,
+        event: MessageEvent<{
+          type: string;
+          requestId: number;
+          items: SearchResultItem[];
+          done?: boolean;
+          totalMatches?: number;
+          matchedPoetCount?: number;
+          hasMore?: boolean;
+        }>,
       ) => {
         if (event.data.type === 'results' && event.data.requestId === reqIdRef.current) {
           setPoemResults(event.data.items);
+          setPoemTotalMatches(event.data.totalMatches ?? event.data.items.length);
+          setPoemPoetCount(event.data.matchedPoetCount ?? 0);
+          setPoemHasMore(Boolean(event.data.hasMore));
           if (event.data.done !== false) {
             setIsSearchingPoems(false);
           }
@@ -79,6 +95,10 @@ export function CommandPalette({ open, prewarm = false, manifest, onClose, onSel
       workerRef.current?.postMessage({ type: 'cancel', requestId: nextId });
       setQuery('');
       setPoemResults([]);
+      setPoemTotalMatches(0);
+      setPoemPoetCount(0);
+      setPoemHasMore(false);
+      setPoemLimit(20);
       setIsSearchingPoems(false);
     }
   }, [open]);
@@ -113,11 +133,16 @@ export function CommandPalette({ open, prewarm = false, manifest, onClose, onSel
       const cancelId = ++reqIdRef.current;
       workerRef.current?.postMessage({ type: 'cancel', requestId: cancelId });
       setPoemResults([]);
+      setPoemTotalMatches(0);
+      setPoemPoetCount(0);
+      setPoemHasMore(false);
+      setPoemLimit(20);
       setIsSearchingPoems(false);
       return;
     }
 
     const nextReqId = ++reqIdRef.current;
+    setPoemLimit(20);
     setIsSearchingPoems(true);
     const timer = window.setTimeout(() => {
       workerRef.current?.postMessage({
@@ -131,6 +156,17 @@ export function CommandPalette({ open, prewarm = false, manifest, onClose, onSel
 
     return () => window.clearTimeout(timer);
   }, [open, query]);
+
+  const handleLoadMorePoems = () => {
+    if (!workerRef.current) return;
+    const nextLimit = poemLimit + 20;
+    setPoemLimit(nextLimit);
+    workerRef.current.postMessage({
+      type: 'paginate',
+      requestId: reqIdRef.current,
+      limit: nextLimit,
+    });
+  };
 
   const combined = useMemo(
     () => [...poetResults, ...poemResults],
@@ -233,16 +269,31 @@ export function CommandPalette({ open, prewarm = false, manifest, onClose, onSel
               </button>
             ))
           )}
+          {poemHasMore && (
+            <div style={{ padding: '0.75rem 1rem', display: 'flex', justifyContent: 'center' }}>
+              <button
+                type="button"
+                className="editorial-btn"
+                onClick={handleLoadMorePoems}
+              >
+                نمایش نتایج بیشتر ({toPersianDigits(poemResults.length)} از {toPersianDigits(poemTotalMatches)})
+              </button>
+            </div>
+          )}
           {isSearchingPoems && (
             <div style={{ padding: '0.85rem 1rem', fontSize: '0.82rem', color: 'var(--accent-jade)' }}>
-              در حال جستجو در میان {toPersianDigits(manifest.stats.poem_count)} اثر...
+              در حال جستجو در میان {toPersianDigits(manifest.stats.poem_count)} اثر از {toPersianDigits(manifest.poets.length)} سخنور...
             </div>
           )}
         </div>
 
         <div className="command-footer">
           <span>حرکت با ↑ ↓ · گشودن با Enter · بستن با Esc</span>
-          <span>{toPersianDigits(combined.length)} نتیجه</span>
+          <span>
+            {poemTotalMatches > 0
+              ? `${toPersianDigits(combined.length)} نمایش · ${toPersianDigits(poemTotalMatches)} اثر در ${toPersianDigits(poemPoetCount)} سخنور`
+              : `${toPersianDigits(combined.length)} نتیجه`}
+          </span>
         </div>
       </div>
     </div>

@@ -9,6 +9,7 @@ export type AppSection =
   | 'fal'
   | 'discover'
   | 'kashkool'
+  | 'resources'
   | 'guide';
 
 export type AppRoute =
@@ -16,6 +17,7 @@ export type AppRoute =
   | { view: 'poets' }
   | { view: 'for-you' }
   | { view: 'assistant' }
+  | { view: 'resources' }
   | { view: 'guide' }
   | { view: 'poet-books'; poetSlug: string }
   | { view: 'book-poems'; poetSlug: string; bookSlug: string }
@@ -58,6 +60,7 @@ function parseHash(hash: string): AppRoute {
   if (head === 'poets') return { view: 'poets' };
   if (head === 'for-you') return { view: 'for-you' };
   if (head === 'assistant') return { view: 'assistant' };
+  if (head === 'resources') return { view: 'resources' };
   if (head === 'guide') return { view: 'guide' };
   if (head === 'search') return { view: 'search' };
   if (head === 'moshaereh') return { view: 'moshaereh' };

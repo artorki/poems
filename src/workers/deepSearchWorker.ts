@@ -7,6 +7,7 @@ import type {
   PoemRecord,
   PoetSearchShardPayload,
 } from '../types/corpus';
+import { buildDataUrl, resolveAppBaseUrl } from '../utils/baseUrl';
 import { normalizePersian } from '../utils/persian';
 import {
   buildProseExcerpt,
@@ -30,12 +31,22 @@ interface DeepSearchRunMessage {
   params: DeepSearchQuery;
 }
 
+interface DeepSearchPaginateMessage {
+  type: 'paginate';
+  requestId: number;
+  limit: number;
+}
+
 interface DeepSearchCancelMessage {
   type: 'cancel';
   requestId: number;
 }
 
-type WorkerInbound = DeepSearchInitMessage | DeepSearchRunMessage | DeepSearchCancelMessage;
+type WorkerInbound =
+  | DeepSearchInitMessage
+  | DeepSearchRunMessage
+  | DeepSearchPaginateMessage
+  | DeepSearchCancelMessage;
 
 interface WorkerScope {
   onmessage: ((event: MessageEvent<WorkerInbound>) => void) | null;
@@ -57,14 +68,69 @@ interface ShardJob {
   shard: string;
 }
 
-interface CandidateChunkGroup {
+interface CandidateEntry {
   poetSlug: string;
   poetName: string;
   bookTitleMap: Map<string, string>;
+  bookSlug: string;
   file: string;
-  candidateIds: Set<string>;
-  bookSlugById: Map<string, string>;
+  poemId: string;
 }
+
+interface MetaSessionState {
+  mode: 'meta';
+  requestId: number;
+  baseUrl: string;
+  manifest: CorpusManifest;
+  orderedMetaIndices: number[];
+  materializedCursor: number;
+  hits: DeepSearchHit[];
+  totalMatches: number;
+  matchedPoetCount: number;
+  scanned: number;
+  total: number;
+  limit: number;
+}
+
+interface TwoStageSessionState {
+  mode: 'two-stage';
+  requestId: number;
+  baseUrl: string;
+  params: DeepSearchQuery;
+  effectiveTarget: DeepSearchTarget;
+  cleanedQuery: string;
+  tokens: string[];
+  orderedCandidates: CandidateEntry[];
+  verifyCursor: number;
+  verifiedHits: DeepSearchHit[];
+  verifiedPoets: Set<string>;
+  totalCandidateCount: number;
+  totalCandidatePoetCount: number;
+  falsePositiveCount: number;
+  scanned: number;
+  total: number;
+  limit: number;
+}
+
+interface DirectSessionState {
+  mode: 'direct';
+  requestId: number;
+  baseUrl: string;
+  jobs: ChunkJob[];
+  jobCursor: number;
+  params: DeepSearchQuery;
+  effectiveTarget: DeepSearchTarget;
+  cleanedQuery: string;
+  tokens: string[];
+  hitsByPoet: Map<string, DeepSearchHit[]>;
+  allHits: DeepSearchHit[];
+  matchedPoetCount: number;
+  scanned: number;
+  total: number;
+  limit: number;
+}
+
+type ActiveDeepSession = MetaSessionState | TwoStageSessionState | DirectSessionState;
 
 /**
  * Tuple from /public/data/search/meta_index_partN.json:
@@ -101,11 +167,11 @@ const MAX_SEARCH_SHARD_CACHE = 900;
 
 let activeRequestId = 0;
 let activeAbortController: AbortController | null = null;
+let activeSession: ActiveDeepSession | null = null;
 const chunkCache = new Map<string, BookChunkPayload>();
 const searchShardCache = new Map<string, PoetSearchShardPayload>();
 
 let metaLoaded = false;
-let metaFailed = false;
 let metaLoadPromise: Promise<boolean> | null = null;
 let metaForms: string[] = [];
 let metaMeters: string[] = [];
@@ -115,15 +181,15 @@ let metaRhymeNorms: Array<[string, string]> | null = null;
 
 function ensureMetaIndexLoaded(baseUrl: string): Promise<boolean> {
   if (metaLoaded) return Promise.resolve(true);
-  if (metaFailed) return Promise.resolve(false);
   if (metaLoadPromise) return metaLoadPromise;
 
+  const resolvedBase = baseUrl || resolveAppBaseUrl();
   metaLoadPromise = (async () => {
     try {
-      const firstUrl = new URL('data/search/meta_index_part1.json', baseUrl).toString();
+      const firstUrl = buildDataUrl('search/meta_index_part1.json', resolvedBase);
       const firstRes = await fetch(firstUrl);
       if (!firstRes.ok) {
-        metaFailed = true;
+        metaLoadPromise = null;
         return false;
       }
       const firstPayload = (await firstRes.json()) as MetaIndexPayload;
@@ -136,7 +202,7 @@ function ensureMetaIndexLoaded(baseUrl: string): Promise<boolean> {
         const worker = async () => {
           while (nextPart <= totalParts) {
             const partNum = nextPart++;
-            const url = new URL(`data/search/meta_index_part${partNum}.json`, baseUrl).toString();
+            const url = buildDataUrl(`search/meta_index_part${partNum}.json`, resolvedBase);
             const res = await fetch(url);
             if (!res.ok) throw new Error(`Failed meta part ${partNum}`);
             allPayloads[partNum - 1] = (await res.json()) as MetaIndexPayload;
@@ -214,7 +280,7 @@ async function fetchChunk(
     return cached;
   }
   try {
-    const url = new URL(`data/${file}`, baseUrl).toString();
+    const url = buildDataUrl(file, baseUrl);
     const res = await fetch(url, { signal });
     if (!res.ok) return null;
     const data = (await res.json()) as BookChunkPayload;
@@ -239,7 +305,7 @@ async function fetchSearchShard(
     return cached;
   }
   try {
-    const url = new URL(`data/${shard}`, baseUrl).toString();
+    const url = buildDataUrl(shard, baseUrl);
     const res = await fetch(url, { signal });
     if (!res.ok) return null;
     const data = (await res.json()) as PoetSearchShardPayload;
@@ -433,6 +499,203 @@ function evaluatePoemMatch(
   );
 }
 
+function interleaveByPoet<T>(bucketsByPoet: Map<string, T[]>): T[] {
+  const queues = Array.from(bucketsByPoet.entries())
+    .sort(([a], [b]) => {
+      const pa = getPoetSearchPriority(a);
+      const pb = getPoetSearchPriority(b);
+      if (pa !== pb) return pa - pb;
+      return a.localeCompare(b);
+    })
+    .map(([, items]) => items);
+
+  const ordered: T[] = [];
+  let round = 0;
+  let active = queues;
+  while (active.length > 0) {
+    const nextActive: T[][] = [];
+    for (let i = 0; i < active.length; i++) {
+      const list = active[i];
+      if (round < list.length) {
+        ordered.push(list[round]);
+        if (round + 1 < list.length) {
+          nextActive.push(list);
+        }
+      }
+    }
+    active = nextActive;
+    round++;
+  }
+  return ordered;
+}
+
+function interleaveJobsByPoet<T extends { poetSlug: string }>(jobs: T[]): T[] {
+  const buckets = new Map<string, T[]>();
+  for (let i = 0; i < jobs.length; i++) {
+    const job = jobs[i];
+    let list = buckets.get(job.poetSlug);
+    if (!list) {
+      list = [];
+      buckets.set(job.poetSlug, list);
+    }
+    list.push(job);
+  }
+  return interleaveByPoet(buckets);
+}
+
+function yieldToMacrotask(signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(!signal.aborted);
+    }, 0);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function postEmptyDone(requestId: number): void {
+  activeSession = null;
+  workerScope.postMessage({
+    type: 'progress',
+    requestId,
+    scanned: 1,
+    total: 1,
+    hits: [],
+    done: true,
+    totalMatches: 0,
+    matchedPoetCount: 0,
+    verifiedPoetCount: 0,
+    hasMore: false,
+    exactTotals: true,
+    stage: 'done',
+  });
+}
+
+async function fetchChunksMapped(
+  baseUrl: string,
+  files: string[],
+  signal: AbortSignal,
+): Promise<Map<string, { title: string; poemById: Map<string, PoemRecord> }>> {
+  const result = new Map<string, { title: string; poemById: Map<string, PoemRecord> }>();
+  for (let i = 0; i < files.length; i += CHUNK_CONCURRENCY) {
+    if (signal.aborted) return result;
+    const batch = files.slice(i, i + CHUNK_CONCURRENCY);
+    const payloads = await Promise.all(batch.map((f) => fetchChunk(baseUrl, f, signal)));
+    if (signal.aborted) return result;
+    for (let b = 0; b < batch.length; b++) {
+      const payload = payloads[b];
+      if (!payload) continue;
+      const poemById = new Map<string, PoemRecord>();
+      for (const poem of payload.poems) {
+        poemById.set(poem.id, poem);
+      }
+      result.set(batch[b], { title: payload.title, poemById });
+    }
+  }
+  return result;
+}
+
+async function materializeMetaPage(
+  session: MetaSessionState,
+  signal: AbortSignal,
+): Promise<void> {
+  const total = session.orderedMetaIndices.length;
+  while (
+    activeRequestId === session.requestId &&
+    !signal.aborted &&
+    session.hits.length < session.limit &&
+    session.materializedCursor < total
+  ) {
+    const needed = session.limit - session.hits.length;
+    const batchSize = Math.min(total - session.materializedCursor, Math.max(needed, 16), 48);
+    const sliceEnd = session.materializedCursor + batchSize;
+
+    const neededFiles: string[] = [];
+    const seenFiles = new Set<string>();
+    for (let k = session.materializedCursor; k < sliceEnd; k++) {
+      const [, pi, bi, ci] = metaItems[session.orderedMetaIndices[k]];
+      const chunk = session.manifest.poets[pi]?.books[bi]?.chunks[ci];
+      if (chunk && !seenFiles.has(chunk.file)) {
+        seenFiles.add(chunk.file);
+        neededFiles.push(chunk.file);
+      }
+    }
+
+    const fetched = await fetchChunksMapped(session.baseUrl, neededFiles, signal);
+    if (activeRequestId !== session.requestId || signal.aborted) return;
+
+    for (let k = session.materializedCursor; k < sliceEnd; k++) {
+      const [poemId, pi, bi, ci] = metaItems[session.orderedMetaIndices[k]];
+      const poet = session.manifest.poets[pi];
+      const book = poet?.books[bi];
+      const chunk = book?.chunks[ci];
+      if (!poet || !book || !chunk) continue;
+      const poem = fetched.get(chunk.file)?.poemById.get(poemId);
+      if (!poem) continue;
+      const hit = makeHit(
+        poem,
+        0,
+        poet.slug,
+        poet.name,
+        book.slug,
+        book.title,
+        '',
+        [],
+        false,
+      );
+      if (hit) session.hits.push(hit);
+    }
+
+    session.materializedCursor = sliceEnd;
+    session.scanned = sliceEnd;
+
+    const hasMore = session.materializedCursor < total;
+    const finishedTarget = session.hits.length >= session.limit || !hasMore;
+    if (!finishedTarget) {
+      workerScope.postMessage({
+        type: 'progress',
+        requestId: session.requestId,
+        scanned: session.scanned,
+        total: Math.max(1, session.total),
+        hits: session.hits.slice(0, session.limit),
+        done: false,
+        totalMatches: session.totalMatches,
+        matchedPoetCount: session.matchedPoetCount,
+        verifiedPoetCount: session.matchedPoetCount,
+        hasMore,
+        exactTotals: true,
+        stage: 'verifying',
+      });
+    }
+  }
+
+  if (activeRequestId === session.requestId && !signal.aborted) {
+    const hasMore = session.materializedCursor < total;
+    workerScope.postMessage({
+      type: 'progress',
+      requestId: session.requestId,
+      scanned: Math.max(1, session.scanned),
+      total: Math.max(1, session.total),
+      hits: session.hits.slice(0, session.limit),
+      done: true,
+      totalMatches: session.totalMatches,
+      matchedPoetCount: session.matchedPoetCount,
+      verifiedPoetCount: session.matchedPoetCount,
+      hasMore,
+      exactTotals: true,
+      stage: 'done',
+    });
+  }
+}
+
 async function runMetaIndexFastPath(
   requestId: number,
   baseUrl: string,
@@ -455,14 +718,7 @@ async function runMetaIndexFastPath(
     (params.meter && targetMeterIdx === -1) ||
     (params.theme && targetThemeIdx === -1)
   ) {
-    workerScope.postMessage({
-      type: 'progress',
-      requestId,
-      scanned: 1,
-      total: 1,
-      hits: [],
-      done: true,
-    });
+    postEmptyDone(requestId);
     return true;
   }
 
@@ -476,14 +732,7 @@ async function runMetaIndexFastPath(
       : -1;
 
   if ((params.poetSlug && targetPoetIdx === -1) || (params.bookSlug && targetBookIdx === -1)) {
-    workerScope.postMessage({
-      type: 'progress',
-      requestId,
-      scanned: 1,
-      total: 1,
-      hits: [],
-      done: true,
-    });
+    postEmptyDone(requestId);
     return true;
   }
 
@@ -491,28 +740,8 @@ async function runMetaIndexFastPath(
   const prepTokens = isRhyme ? tokens.map(prepareSearchNeedle) : [];
   const rhymeNorms = isRhyme ? ensureMetaRhymeNorms() : null;
 
-  // Group candidate indices by poet priority so results start with major poets
-  const matchedByChunk = new Map<string, {
-    poetSlug: string;
-    poetName: string;
-    bookSlug: string;
-    bookTitle: string;
-    file: string;
-    poemIds: Set<string>;
-  }>();
+  const bucketsByPoet = new Map<string, number[]>();
   let selectedCount = 0;
-
-  // Collect matching meta indices, then sort or scan in poet priority order
-  const poetRankByIdx = new Int32Array(manifest.poets.length);
-  for (let pi = 0; pi < manifest.poets.length; pi++) {
-    poetRankByIdx[pi] = params.poetSlug
-      ? pi
-      : getPoetSearchPriority(manifest.poets[pi].slug);
-  }
-
-  // Two-pass if global (collect priority-ranked candidates, or collect all up to a cap)
-  const priorityBuckets = new Map<number, number[]>();
-  const nonPriorityIndices: number[] = [];
 
   for (let i = 0; i < metaItems.length; i++) {
     const [, pi, bi, , fi, mi, tm] = metaItems[i];
@@ -536,56 +765,14 @@ async function runMetaIndexFastPath(
       if (!ok) continue;
     }
 
-    const rank = poetRankByIdx[pi];
-    if (!params.poetSlug && rank < 0x7fffffff) {
-      let bucket = priorityBuckets.get(rank);
-      if (!bucket) {
-        bucket = [];
-        priorityBuckets.set(rank, bucket);
-      }
-      bucket.push(i);
-    } else {
-      nonPriorityIndices.push(i);
-      if (params.poetSlug && nonPriorityIndices.length >= limit) break;
-    }
-  }
-
-  const orderedIndices: number[] = [];
-  if (!params.poetSlug && priorityBuckets.size > 0) {
-    const sortedRanks = Array.from(priorityBuckets.keys()).sort((a, b) => a - b);
-    for (const rank of sortedRanks) {
-      const bucket = priorityBuckets.get(rank)!;
-      for (let j = 0; j < bucket.length; j++) {
-        orderedIndices.push(bucket[j]);
-        if (orderedIndices.length >= limit) break;
-      }
-      if (orderedIndices.length >= limit) break;
-    }
-  }
-  for (let j = 0; j < nonPriorityIndices.length && orderedIndices.length < limit; j++) {
-    orderedIndices.push(nonPriorityIndices[j]);
-  }
-
-  for (let idx = 0; idx < orderedIndices.length; idx++) {
-    const [poemId, pi, bi, ci] = metaItems[orderedIndices[idx]];
     const poet = manifest.poets[pi];
-    const book = poet?.books[bi];
-    const chunk = book?.chunks[ci];
-    if (!poet || !book || !chunk) continue;
-
-    let group = matchedByChunk.get(chunk.file);
-    if (!group) {
-      group = {
-        poetSlug: poet.slug,
-        poetName: poet.name,
-        bookSlug: book.slug,
-        bookTitle: book.title,
-        file: chunk.file,
-        poemIds: new Set<string>(),
-      };
-      matchedByChunk.set(chunk.file, group);
+    if (!poet) continue;
+    let bucket = bucketsByPoet.get(poet.slug);
+    if (!bucket) {
+      bucket = [];
+      bucketsByPoet.set(poet.slug, bucket);
     }
-    group.poemIds.add(poemId);
+    bucket.push(i);
     selectedCount++;
   }
 
@@ -594,64 +781,242 @@ async function runMetaIndexFastPath(
     return false;
   }
 
-  const groups = Array.from(matchedByChunk.values());
-  const hits: DeepSearchHit[] = [];
-  const totalGroups = Math.max(1, groups.length);
-  let scannedGroups = 0;
+  if (selectedCount === 0) {
+    postEmptyDone(requestId);
+    return true;
+  }
 
-  for (let i = 0; i < groups.length; i += CHUNK_CONCURRENCY) {
-    if (activeRequestId !== requestId || hits.length >= limit) break;
-    const batch = groups.slice(i, i + CHUNK_CONCURRENCY);
+  const orderedMetaIndices = interleaveByPoet(bucketsByPoet);
+  const session: MetaSessionState = {
+    mode: 'meta',
+    requestId,
+    baseUrl,
+    manifest,
+    orderedMetaIndices,
+    materializedCursor: 0,
+    hits: [],
+    totalMatches: orderedMetaIndices.length,
+    matchedPoetCount: bucketsByPoet.size,
+    scanned: 0,
+    total: orderedMetaIndices.length,
+    limit,
+  };
+  activeSession = session;
+
+  await materializeMetaPage(session, signal);
+  return true;
+}
+
+function buildTwoStageStats(session: TwoStageSessionState) {
+  const allVerified = session.verifyCursor >= session.orderedCandidates.length;
+  const exactTotals = allVerified || session.effectiveTarget === 'poem';
+  const totalMatches = allVerified
+    ? session.verifiedHits.length
+    : Math.max(session.verifiedHits.length, session.totalCandidateCount - session.falsePositiveCount);
+  const matchedPoetCount = allVerified
+    ? session.verifiedPoets.size
+    : Math.max(session.verifiedPoets.size, session.totalCandidatePoetCount);
+  const hasMore =
+    session.verifiedHits.length > session.limit ||
+    session.verifyCursor < session.orderedCandidates.length;
+
+  return {
+    hits: session.verifiedHits.slice(0, session.limit),
+    totalMatches,
+    matchedPoetCount,
+    verifiedPoetCount: session.verifiedPoets.size,
+    hasMore,
+    exactTotals,
+  };
+}
+
+async function materializeTwoStageHits(
+  session: TwoStageSessionState,
+  signal: AbortSignal,
+): Promise<void> {
+  const totalCandidates = session.orderedCandidates.length;
+
+  while (
+    activeRequestId === session.requestId &&
+    !signal.aborted &&
+    session.verifiedHits.length < session.limit &&
+    session.verifyCursor < totalCandidates
+  ) {
+    const remaining = session.limit - session.verifiedHits.length;
+    const batchSize = Math.min(totalCandidates - session.verifyCursor, Math.max(remaining, 16), 48);
+    const sliceEnd = session.verifyCursor + batchSize;
+
+    const neededFiles: string[] = [];
+    const seenFiles = new Set<string>();
+    for (let i = session.verifyCursor; i < sliceEnd; i++) {
+      const f = session.orderedCandidates[i].file;
+      if (!seenFiles.has(f)) {
+        seenFiles.add(f);
+        neededFiles.push(f);
+      }
+    }
+
+    const fetched = await fetchChunksMapped(session.baseUrl, neededFiles, signal);
+    if (activeRequestId !== session.requestId || signal.aborted) return;
+
+    for (let i = session.verifyCursor; i < sliceEnd; i++) {
+      const cand = session.orderedCandidates[i];
+      const chunkData = fetched.get(cand.file);
+      const poem = chunkData?.poemById.get(cand.poemId);
+      if (!poem) {
+        session.falsePositiveCount += 1;
+        continue;
+      }
+
+      const bTitle = cand.bookTitleMap.get(cand.bookSlug) ?? chunkData?.title ?? cand.bookSlug;
+      const hit = evaluatePoemMatch(
+        poem,
+        cand.poetSlug,
+        cand.poetName,
+        cand.bookSlug,
+        bTitle,
+        session.params,
+        session.effectiveTarget,
+        session.cleanedQuery,
+        session.tokens,
+      );
+      if (hit) {
+        session.verifiedHits.push(hit);
+        session.verifiedPoets.add(hit.poetSlug);
+      } else {
+        session.falsePositiveCount += 1;
+      }
+    }
+
+    session.verifyCursor = sliceEnd;
+    session.scanned = sliceEnd;
+
+    const finishedTarget =
+      session.verifiedHits.length >= session.limit || session.verifyCursor >= totalCandidates;
+    if (!finishedTarget) {
+      const stats = buildTwoStageStats(session);
+      workerScope.postMessage({
+        type: 'progress',
+        requestId: session.requestId,
+        scanned: session.scanned,
+        total: Math.max(1, session.total),
+        ...stats,
+        done: false,
+        stage: 'verifying',
+      });
+    }
+  }
+
+  if (activeRequestId === session.requestId && !signal.aborted) {
+    const stats = buildTwoStageStats(session);
+    workerScope.postMessage({
+      type: 'progress',
+      requestId: session.requestId,
+      scanned: Math.max(1, session.scanned),
+      total: Math.max(1, session.total),
+      ...stats,
+      done: true,
+      stage: 'done',
+    });
+  }
+}
+
+async function materializeDirectHits(
+  session: DirectSessionState,
+  signal: AbortSignal,
+): Promise<void> {
+  const totalJobs = session.jobs.length;
+  if (totalJobs === 0) {
+    postEmptyDone(session.requestId);
+    return;
+  }
+
+  const scanAll = totalJobs <= 60;
+  let totalCollected = session.allHits.length;
+
+  while (
+    activeRequestId === session.requestId &&
+    !signal.aborted &&
+    session.jobCursor < totalJobs &&
+    (scanAll || totalCollected < session.limit)
+  ) {
+    const batch = session.jobs.slice(session.jobCursor, session.jobCursor + CHUNK_CONCURRENCY);
     const payloads = await Promise.all(
-      batch.map((g) => fetchChunk(baseUrl, g.file, signal)),
+      batch.map((j) => fetchChunk(session.baseUrl, j.file, signal)),
     );
-    scannedGroups = Math.min(i + batch.length, groups.length);
-    if (activeRequestId !== requestId) return true;
+    session.jobCursor = Math.min(session.jobCursor + batch.length, totalJobs);
+    session.scanned = session.jobCursor;
+
+    if (activeRequestId !== session.requestId || signal.aborted) return;
 
     for (let b = 0; b < batch.length; b++) {
       const payload = payloads[b];
       if (!payload) continue;
-      const g = batch[b];
+      const job = batch[b];
+
       for (const poem of payload.poems) {
-        if (hits.length >= limit) break;
-        if (!g.poemIds.has(poem.id)) continue;
-        const hit = makeHit(
+        const hit = evaluatePoemMatch(
           poem,
-          0,
-          g.poetSlug,
-          g.poetName,
-          g.bookSlug,
-          g.bookTitle,
-          '',
-          [],
-          false,
+          job.poetSlug,
+          job.poetName,
+          job.bookSlug,
+          job.bookTitle,
+          session.params,
+          session.effectiveTarget,
+          session.cleanedQuery,
+          session.tokens,
         );
-        if (hit) hits.push(hit);
+        if (hit) {
+          let bucket = session.hitsByPoet.get(hit.poetSlug);
+          if (!bucket) {
+            bucket = [];
+            session.hitsByPoet.set(hit.poetSlug, bucket);
+          }
+          bucket.push(hit);
+          totalCollected++;
+        }
       }
-      if (hits.length >= limit) break;
     }
 
-    workerScope.postMessage({
-      type: 'progress',
-      requestId,
-      scanned: scannedGroups,
-      total: totalGroups,
-      hits: [...hits],
-      done: false,
-    });
+    session.allHits = interleaveByPoet(session.hitsByPoet);
+    session.matchedPoetCount = session.hitsByPoet.size;
+
+    const moreToScan = session.jobCursor < totalJobs && (scanAll || totalCollected < session.limit);
+    if (moreToScan) {
+      workerScope.postMessage({
+        type: 'progress',
+        requestId: session.requestId,
+        scanned: session.scanned,
+        total: totalJobs,
+        hits: session.allHits.slice(0, session.limit),
+        done: false,
+        totalMatches: session.allHits.length,
+        matchedPoetCount: session.matchedPoetCount,
+        verifiedPoetCount: session.matchedPoetCount,
+        hasMore: session.allHits.length > session.limit || session.jobCursor < totalJobs,
+        exactTotals: false,
+        stage: 'verifying',
+      });
+    }
   }
 
-  if (activeRequestId === requestId) {
+  if (activeRequestId === session.requestId && !signal.aborted) {
+    const allDone = session.jobCursor >= totalJobs;
     workerScope.postMessage({
       type: 'progress',
-      requestId,
-      scanned: groups.length || 1,
-      total: totalGroups,
-      hits,
+      requestId: session.requestId,
+      scanned: session.scanned,
+      total: totalJobs,
+      hits: session.allHits.slice(0, session.limit),
       done: true,
+      totalMatches: session.allHits.length,
+      matchedPoetCount: session.matchedPoetCount,
+      verifiedPoetCount: session.matchedPoetCount,
+      hasMore: session.allHits.length > session.limit || !allDone,
+      exactTotals: allDone,
+      stage: 'done',
     });
   }
-  return true;
 }
 
 async function runDirectChunkScan(
@@ -665,64 +1030,26 @@ async function runDirectChunkScan(
   limit: number,
   signal: AbortSignal,
 ): Promise<void> {
-  const hits: DeepSearchHit[] = [];
-  const totalJobs = jobs.length;
-  let scannedChunks = 0;
-
-  for (let i = 0; i < totalJobs; i += CHUNK_CONCURRENCY) {
-    if (activeRequestId !== requestId || hits.length >= limit) break;
-
-    const batch = jobs.slice(i, i + CHUNK_CONCURRENCY);
-    const payloads = await Promise.all(
-      batch.map((j) => fetchChunk(baseUrl, j.file, signal)),
-    );
-    scannedChunks = Math.min(i + batch.length, totalJobs);
-
-    if (activeRequestId !== requestId) return;
-
-    for (let b = 0; b < batch.length; b++) {
-      const payload = payloads[b];
-      if (!payload) continue;
-      const job = batch[b];
-
-      for (const poem of payload.poems) {
-        if (hits.length >= limit) break;
-        const hit = evaluatePoemMatch(
-          poem,
-          job.poetSlug,
-          job.poetName,
-          job.bookSlug,
-          job.bookTitle,
-          params,
-          effectiveTarget,
-          cleanedQuery,
-          tokens,
-        );
-        if (hit) hits.push(hit);
-      }
-      if (hits.length >= limit) break;
-    }
-
-    workerScope.postMessage({
-      type: 'progress',
-      requestId,
-      scanned: scannedChunks,
-      total: totalJobs,
-      hits: [...hits],
-      done: false,
-    });
-  }
-
-  if (activeRequestId === requestId) {
-    workerScope.postMessage({
-      type: 'progress',
-      requestId,
-      scanned: scannedChunks,
-      total: totalJobs,
-      hits,
-      done: true,
-    });
-  }
+  const orderedJobs = params.poetSlug ? jobs : interleaveJobsByPoet(jobs);
+  const session: DirectSessionState = {
+    mode: 'direct',
+    requestId,
+    baseUrl,
+    jobs: orderedJobs,
+    jobCursor: 0,
+    params,
+    effectiveTarget,
+    cleanedQuery,
+    tokens,
+    hitsByPoet: new Map(),
+    allHits: [],
+    matchedPoetCount: 0,
+    scanned: 0,
+    total: orderedJobs.length,
+    limit,
+  };
+  activeSession = session;
+  await materializeDirectHits(session, signal);
 }
 
 async function runTwoStageShardSearch(
@@ -739,12 +1066,12 @@ async function runTwoStageShardSearch(
 ): Promise<void> {
   const hasFacetFilters = Boolean(params.form || params.meter || params.theme);
   let eligiblePoemIds: Set<string> | null = null;
-  let shardJobs = shardJobsInput;
+  let shardJobs = params.poetSlug ? shardJobsInput : interleaveJobsByPoet(shardJobsInput);
 
   // If facets are active, use meta_index to skip non-matching poets and poems before Stage 2
   if (hasFacetFilters) {
     const metaReady = await ensureMetaIndexLoaded(baseUrl);
-    if (activeRequestId !== requestId) return;
+    if (activeRequestId !== requestId || signal.aborted) return;
 
     if (metaReady) {
       const targetFormIdx = params.form ? metaForms.indexOf(params.form) : -2;
@@ -756,14 +1083,7 @@ async function runTwoStageShardSearch(
         (params.meter && targetMeterIdx === -1) ||
         (params.theme && targetThemeIdx === -1)
       ) {
-        workerScope.postMessage({
-          type: 'progress',
-          requestId,
-          scanned: 1,
-          total: 1,
-          hits: [],
-          done: true,
-        });
+        postEmptyDone(requestId);
         return;
       }
 
@@ -781,14 +1101,7 @@ async function runTwoStageShardSearch(
       }
 
       if (eligibleIds.size === 0) {
-        workerScope.postMessage({
-          type: 'progress',
-          requestId,
-          scanned: 1,
-          total: 1,
-          hits: [],
-          done: true,
-        });
+        postEmptyDone(requestId);
         return;
       }
 
@@ -798,84 +1111,85 @@ async function runTwoStageShardSearch(
         const p = manifest.poets[pi];
         if (p) eligiblePoetSlugs.add(p.slug);
       }
-      shardJobs = shardJobsInput.filter((j) => eligiblePoetSlugs.has(j.poetSlug));
+      shardJobs = shardJobs.filter((j) => eligiblePoetSlugs.has(j.poetSlug));
     }
+  }
+
+  if (shardJobs.length === 0) {
+    postEmptyDone(requestId);
+    return;
   }
 
   const prepPhrase = effectiveTarget === 'phrase' ? prepareSearchNeedle(cleanedQuery) : null;
   const prepTokens = tokens.map(prepareSearchNeedle);
 
-  const hits: DeepSearchHit[] = [];
+  const candidatesByPoet = new Map<string, CandidateEntry[]>();
+  let totalCandidateCount = 0;
   const totalShards = shardJobs.length;
   let scannedShards = 0;
-
   let jobIndex = 0;
   let lastProgressAt = 0;
 
-  while (jobIndex < totalShards && hits.length < limit) {
-    if (activeRequestId !== requestId) return;
+  const collectShardMatches = (shardPayload: PoetSearchShardPayload, job: ShardJob) => {
+    const items = shardPayload.items;
+    for (let k = 0; k < items.length; k++) {
+      const [poemId, bookSlug, file, titleNorm, textNorm] = items[k];
+      if (params.bookSlug && bookSlug !== params.bookSlug) continue;
+      if (eligiblePoemIds && !eligiblePoemIds.has(poemId)) continue;
 
-    const chunkGroupMap = new Map<string, CandidateChunkGroup>();
-
-    const collectShardMatches = (shardPayload: PoetSearchShardPayload, job: ShardJob) => {
-      const items = shardPayload.items;
-      for (let k = 0; k < items.length; k++) {
-        const [poemId, bookSlug, file, titleNorm, textNorm] = items[k];
-        if (params.bookSlug && bookSlug !== params.bookSlug) continue;
-        if (eligiblePoemIds && !eligiblePoemIds.has(poemId)) continue;
-
-        let preMatched = false;
-        if (prepPhrase) {
-          preMatched = fastMatchPreNormalized(textNorm, prepPhrase);
-        } else if (effectiveTarget === 'couplet') {
-          preMatched = true;
-          for (let t = 0; t < prepTokens.length; t++) {
-            if (!fastMatchPreNormalized(textNorm, prepTokens[t])) {
-              preMatched = false;
-              break;
-            }
-          }
-        } else {
-          preMatched = true;
-          for (let t = 0; t < prepTokens.length; t++) {
-            const prep = prepTokens[t];
-            if (
-              !fastMatchPreNormalized(titleNorm, prep) &&
-              !fastMatchPreNormalized(textNorm, prep)
-            ) {
-              preMatched = false;
-              break;
-            }
+      let preMatched = false;
+      if (prepPhrase) {
+        preMatched = fastMatchPreNormalized(textNorm, prepPhrase);
+      } else if (effectiveTarget === 'couplet') {
+        preMatched = true;
+        for (let t = 0; t < prepTokens.length; t++) {
+          if (!fastMatchPreNormalized(textNorm, prepTokens[t])) {
+            preMatched = false;
+            break;
           }
         }
-
-        if (!preMatched) continue;
-
-        const fullFile = `poets/${job.poetSlug}/${file}`;
-        let group = chunkGroupMap.get(fullFile);
-        if (!group) {
-          group = {
-            poetSlug: job.poetSlug,
-            poetName: job.poetName,
-            bookTitleMap: job.bookTitleMap,
-            file: fullFile,
-            candidateIds: new Set(),
-            bookSlugById: new Map(),
-          };
-          chunkGroupMap.set(fullFile, group);
+      } else {
+        preMatched = true;
+        for (let t = 0; t < prepTokens.length; t++) {
+          const prep = prepTokens[t];
+          if (
+            !fastMatchPreNormalized(titleNorm, prep) &&
+            !fastMatchPreNormalized(textNorm, prep)
+          ) {
+            preMatched = false;
+            break;
+          }
         }
-        group.candidateIds.add(poemId);
-        group.bookSlugById.set(poemId, bookSlug);
       }
-    };
 
-    // Process cached shards synchronously until we either gather enough chunks or hit uncached shards
+      if (!preMatched) continue;
+
+      let bucket = candidatesByPoet.get(job.poetSlug);
+      if (!bucket) {
+        bucket = [];
+        candidatesByPoet.set(job.poetSlug, bucket);
+      }
+      bucket.push({
+        poetSlug: job.poetSlug,
+        poetName: job.poetName,
+        bookTitleMap: job.bookTitleMap,
+        bookSlug,
+        file: `poets/${job.poetSlug}/${file}`,
+        poemId,
+      });
+      totalCandidateCount++;
+    }
+  };
+
+  // Stage 1: Scan ALL shards across ALL target poets without stopping early
+  while (jobIndex < totalShards) {
+    if (activeRequestId !== requestId || signal.aborted) return;
+
     let cachedProcessed = 0;
     while (
       jobIndex < totalShards &&
       searchShardCache.has(shardJobs[jobIndex].shard) &&
-      cachedProcessed < 48 &&
-      chunkGroupMap.size < 32
+      cachedProcessed < 48
     ) {
       const job = shardJobs[jobIndex++];
       const payload = searchShardCache.get(job.shard);
@@ -886,8 +1200,7 @@ async function runTwoStageShardSearch(
       scannedShards++;
     }
 
-    // If we hit uncached shards and still haven't queued chunks, fetch a concurrent batch
-    if (jobIndex < totalShards && chunkGroupMap.size === 0 && !searchShardCache.has(shardJobs[jobIndex].shard)) {
+    if (jobIndex < totalShards && !searchShardCache.has(shardJobs[jobIndex].shard)) {
       const batch: ShardJob[] = [];
       while (jobIndex < totalShards && batch.length < SHARD_CONCURRENCY) {
         const j = shardJobs[jobIndex++];
@@ -904,7 +1217,7 @@ async function runTwoStageShardSearch(
           batch.map((job) => fetchSearchShard(baseUrl, job.shard, signal)),
         );
         scannedShards += batch.length;
-        if (activeRequestId !== requestId) return;
+        if (activeRequestId !== requestId || signal.aborted) return;
 
         for (let b = 0; b < batch.length; b++) {
           const payload = shardPayloads[b];
@@ -913,85 +1226,67 @@ async function runTwoStageShardSearch(
           }
         }
       }
+    } else if (jobIndex < totalShards && cachedProcessed > 0) {
+      const cont = await yieldToMacrotask(signal);
+      if (!cont || activeRequestId !== requestId) return;
     }
-
-    // Stage 2: verify candidate poems in their full chunk files
-    if (chunkGroupMap.size > 0) {
-      const candidateGroups = Array.from(chunkGroupMap.values());
-      for (let c = 0; c < candidateGroups.length; c += CHUNK_CONCURRENCY) {
-        if (activeRequestId !== requestId || hits.length >= limit) break;
-
-        const chunkBatch = candidateGroups.slice(c, c + CHUNK_CONCURRENCY);
-        const chunkPayloads = await Promise.all(
-          chunkBatch.map((g) => fetchChunk(baseUrl, g.file, signal)),
-        );
-
-        if (activeRequestId !== requestId) return;
-
-        for (let gIdx = 0; gIdx < chunkBatch.length; gIdx++) {
-          const payload = chunkPayloads[gIdx];
-          if (!payload) continue;
-          const group = chunkBatch[gIdx];
-
-          for (const poem of payload.poems) {
-            if (hits.length >= limit) break;
-            if (!group.candidateIds.has(poem.id)) continue;
-
-            const bSlug = group.bookSlugById.get(poem.id) ?? payload.book;
-            const bTitle = group.bookTitleMap.get(bSlug) ?? payload.title ?? bSlug;
-            const hit = evaluatePoemMatch(
-              poem,
-              group.poetSlug,
-              group.poetName,
-              bSlug,
-              bTitle,
-              params,
-              effectiveTarget,
-              cleanedQuery,
-              tokens,
-            );
-            if (hit) hits.push(hit);
-          }
-          if (hits.length >= limit) break;
-        }
-      }
-    }
-
-    if (activeRequestId !== requestId) return;
 
     const now = Date.now();
-    if (now - lastProgressAt >= 80 || hits.length >= limit || scannedShards >= totalShards) {
+    if (now - lastProgressAt >= 80 || scannedShards >= totalShards) {
       lastProgressAt = now;
       workerScope.postMessage({
         type: 'progress',
         requestId,
         scanned: scannedShards,
         total: totalShards,
-        hits: [...hits],
+        hits: [],
         done: false,
+        totalMatches: totalCandidateCount,
+        matchedPoetCount: candidatesByPoet.size,
+        verifiedPoetCount: 0,
+        hasMore: false,
+        exactTotals: effectiveTarget === 'poem',
+        stage: 'scanning',
       });
-    } else if (cachedProcessed > 0) {
-      // Yield briefly so cancel messages can preempt tight cached loops
-      await Promise.resolve();
     }
   }
 
-  if (activeRequestId === requestId) {
-    workerScope.postMessage({
-      type: 'progress',
-      requestId,
-      scanned: scannedShards,
-      total: totalShards,
-      hits,
-      done: true,
-    });
+  if (activeRequestId !== requestId || signal.aborted) return;
+
+  if (totalCandidateCount === 0) {
+    postEmptyDone(requestId);
+    return;
   }
+
+  const orderedCandidates = interleaveByPoet(candidatesByPoet);
+  const session: TwoStageSessionState = {
+    mode: 'two-stage',
+    requestId,
+    baseUrl,
+    params,
+    effectiveTarget,
+    cleanedQuery,
+    tokens,
+    orderedCandidates,
+    verifyCursor: 0,
+    verifiedHits: [],
+    verifiedPoets: new Set(),
+    totalCandidateCount,
+    totalCandidatePoetCount: candidatesByPoet.size,
+    falsePositiveCount: 0,
+    scanned: 0,
+    total: orderedCandidates.length,
+    limit,
+  };
+  activeSession = session;
+
+  await materializeTwoStageHits(session, signal);
 }
 
 workerScope.onmessage = async (event: MessageEvent<WorkerInbound>) => {
   const msg = event.data;
   if (msg.type === 'init') {
-    void ensureMetaIndexLoaded(msg.baseUrl);
+    void ensureMetaIndexLoaded(msg.baseUrl || resolveAppBaseUrl());
     return;
   }
 
@@ -999,31 +1294,49 @@ workerScope.onmessage = async (event: MessageEvent<WorkerInbound>) => {
     activeRequestId = msg.requestId;
     activeAbortController?.abort();
     activeAbortController = null;
+    activeSession = null;
+    return;
+  }
+
+  if (msg.type === 'paginate') {
+    if (!activeSession || activeSession.requestId !== msg.requestId) return;
+    activeAbortController?.abort();
+    const abortController = new AbortController();
+    activeAbortController = abortController;
+    activeSession.limit = Math.max(activeSession.limit, msg.limit);
+
+    if (activeSession.mode === 'meta') {
+      await materializeMetaPage(activeSession, abortController.signal);
+    } else if (activeSession.mode === 'two-stage') {
+      await materializeTwoStageHits(activeSession, abortController.signal);
+    } else {
+      await materializeDirectHits(activeSession, abortController.signal);
+    }
     return;
   }
 
   if (msg.type !== 'search') return;
 
   const { requestId, baseUrl, manifest, params } = msg;
+  const resolvedBase = baseUrl || resolveAppBaseUrl();
   activeRequestId = requestId;
   activeAbortController?.abort();
   const abortController = new AbortController();
   activeAbortController = abortController;
+  activeSession = null;
 
   const rawQuery = params.query.trim();
   const isQuoted = rawQuery.startsWith('"') && rawQuery.endsWith('"') && rawQuery.length > 2;
   const effectiveTarget = isQuoted ? 'phrase' : params.target;
   const cleanedQuery = normalizePersian(isQuoted ? rawQuery.slice(1, -1) : rawQuery);
-  const tokens = cleanedQuery
-    ? cleanedQuery.replace(/\u200c/g, ' ').split(' ').filter(Boolean)
-    : [];
+  const tokens = cleanedQuery ? cleanedQuery.split(' ').filter(Boolean) : [];
   const limit = params.limit ?? 80;
 
   // Fast path via meta_index for facet-only and rhyme searches
   if (!cleanedQuery || effectiveTarget === 'rhyme') {
     const handled = await runMetaIndexFastPath(
       requestId,
-      baseUrl,
+      resolvedBase,
       manifest,
       params,
       effectiveTarget,
@@ -1091,7 +1404,7 @@ workerScope.onmessage = async (event: MessageEvent<WorkerInbound>) => {
   if (canUseTwoStagePrefilter) {
     await runTwoStageShardSearch(
       requestId,
-      baseUrl,
+      resolvedBase,
       manifest,
       shardJobs,
       params,
@@ -1106,7 +1419,7 @@ workerScope.onmessage = async (event: MessageEvent<WorkerInbound>) => {
 
   await runDirectChunkScan(
     requestId,
-    baseUrl,
+    resolvedBase,
     chunkJobs,
     params,
     effectiveTarget,

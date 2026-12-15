@@ -1,5 +1,6 @@
 import type { CorpusManifest } from '../types/corpus';
 import {
+  buildUserLibraryContext,
   retrieveAssistantGroundedContext,
   type RetrievedPoemEvidence,
   type UserLibraryContext,
@@ -8,7 +9,14 @@ import {
   proofreadPersianOrthography,
   verifyWordPreservation,
 } from '../utils/persianProofread';
-import { getGasEndpoint } from './linguisticService';
+import {
+  buildMissingGasMessage,
+  FALLBACK_GEMINI_MODEL,
+  getGasEndpoint,
+  postToGasDetailed,
+  PRIMARY_GEMINI_MODEL,
+  type GasErrorKind,
+} from './linguisticService';
 import { getTasteSummaryForAssistant } from './readingTasteService';
 
 export type AssistantRole =
@@ -91,6 +99,7 @@ export type SendAssistantMessageResult =
   | {
       ok: false;
       missingEndpoint?: boolean;
+      errorKind?: GasErrorKind;
       rateLimited?: boolean;
       retryAfterSec?: number;
       error: string;
@@ -187,10 +196,10 @@ export function formatAssistantModelName(modelUsed?: string): string {
   const raw = String(modelUsed || '').trim();
   if (!raw) return 'Gemini';
   const lower = raw.toLowerCase();
-  if (lower === 'gemini-4-hydrogen' || lower.includes('gemini-4-hydrogen')) {
+  if (lower === PRIMARY_GEMINI_MODEL || lower.includes(PRIMARY_GEMINI_MODEL)) {
     return 'Gemini 4 Hydrogen';
   }
-  if (lower === 'gemini-3.8-flash' || lower.includes('gemini-3.8-flash')) {
+  if (lower === FALLBACK_GEMINI_MODEL || lower.includes(FALLBACK_GEMINI_MODEL)) {
     return 'Gemini 3.8 Flash';
   }
   return raw;
@@ -312,8 +321,8 @@ export async function sendAssistantMessage(
     return {
       ok: false,
       missingEndpoint: true,
-      error:
-        'سرویس گفت‌وگو با دستیار شخصی در این نسخه پیکربندی نشده است و در حال حاضر در دسترس نیست.',
+      errorKind: 'missing_endpoint',
+      error: buildMissingGasMessage('دستیار شخصی'),
     };
   }
 
@@ -330,21 +339,59 @@ export async function sendAssistantMessage(
     ? params.tasteSummary ?? getTasteSummaryForAssistant()
     : '';
 
+  const emptyGrounded = {
+    retrievedCorpusContext: [] as RetrievedPoemEvidence[],
+    userLibraryContext: undefined as UserLibraryContext | undefined,
+  };
+
+  const lastUserHistoryMsg = [...params.history]
+    .reverse()
+    .find((m) => m.role === 'user')?.text;
+
+  const fallbackLibraryPromise =
+    params.retrievedCorpusContext === undefined && profile.shareTasteWithAi && params.manifest
+      ? buildUserLibraryContext(params.manifest, [], []).catch(() => undefined)
+      : Promise.resolve(undefined);
+
+  let retrievalTimer: number | undefined;
   const grounded =
     params.retrievedCorpusContext !== undefined
       ? {
           retrievedCorpusContext: params.retrievedCorpusContext,
           userLibraryContext: profile.shareTasteWithAi ? params.userLibraryContext : undefined,
         }
-      : await retrieveAssistantGroundedContext(trimmedMessage, {
-          manifest: params.manifest,
-          activePoetSlug: params.poemContext?.poetSlug,
-          activePoemId: params.poemContext?.poemId,
-          shareTasteWithAi: profile.shareTasteWithAi,
-        }).catch(() => ({
-          retrievedCorpusContext: [] as RetrievedPoemEvidence[],
-          userLibraryContext: undefined,
-        }));
+      : await Promise.race([
+          retrieveAssistantGroundedContext(trimmedMessage, {
+            manifest: params.manifest,
+            activePoetSlug: params.poemContext?.poetSlug,
+            activePoemId: params.poemContext?.poemId,
+            activeCoupletText: params.poemContext?.selectedCouplet,
+            activePoemText: params.poemContext?.text,
+            historyUserHint: lastUserHistoryMsg,
+            shareTasteWithAi: profile.shareTasteWithAi,
+          }).catch(() => emptyGrounded),
+          new Promise<typeof emptyGrounded>((resolve) => {
+            retrievalTimer = window.setTimeout(() => resolve(emptyGrounded), 4500);
+          }),
+        ]).finally(() => {
+          if (retrievalTimer !== undefined) {
+            window.clearTimeout(retrievalTimer);
+          }
+        });
+
+  const resolvedUserLibrary =
+    grounded.userLibraryContext ?? (profile.shareTasteWithAi ? await fallbackLibraryPromise : undefined);
+
+  const rawPoemText = params.poemContext?.text ?? '';
+  let boundedPoemText = rawPoemText.slice(0, 8000);
+  if (rawPoemText.length > 8000 && params.poemContext?.selectedCouplet) {
+    const firstLine = params.poemContext.selectedCouplet.split('\n')[0]?.trim() ?? '';
+    const matchPos = firstLine ? rawPoemText.indexOf(firstLine) : -1;
+    if (matchPos > 6500) {
+      const windowStart = Math.max(0, matchPos - 3500);
+      boundedPoemText = rawPoemText.slice(windowStart, windowStart + 8000);
+    }
+  }
 
   const poemContextPayload = params.poemContext
     ? {
@@ -352,7 +399,7 @@ export async function sendAssistantMessage(
         bookTitle: params.poemContext.bookTitle ?? '',
         poemTitle: params.poemContext.poemTitle,
         selectedCouplet: params.poemContext.selectedCouplet ?? '',
-        text: (params.poemContext.text ?? '').slice(0, 8000),
+        text: boundedPoemText,
       }
     : undefined;
 
@@ -389,78 +436,46 @@ export async function sendAssistantMessage(
     ...(poemContextPayload ? { poemContext: poemContextPayload } : {}),
     ...(tasteSummary ? { tasteSummary: tasteSummary.slice(0, 1500) } : {}),
     ...(compactCorpusContext.length > 0 ? { retrievedCorpusContext: compactCorpusContext } : {}),
-    ...(profile.shareTasteWithAi && grounded.userLibraryContext
-      ? { userLibraryContext: grounded.userLibraryContext }
+    ...(profile.shareTasteWithAi && resolvedUserLibrary
+      ? { userLibraryContext: resolvedUserLibrary }
       : {}),
   };
 
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 35000);
+  const gasRes = await postToGasDetailed<{
+    ok?: boolean;
+    reply?: string;
+    modelUsed?: string;
+    error?: string;
+    rateLimited?: boolean;
+    retryAfterSec?: number;
+  }>(payload, 55000);
 
-  try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      return {
-        ok: false,
-        error: `پاسخ غیرمنتظره از سرور GAS دریافت شد (کد ${response.status}). لطفاً دسترسی Web App را بررسی کنید.`,
-      };
-    }
-
-    const json = (await response.json()) as {
-      ok?: boolean;
-      reply?: string;
-      modelUsed?: string;
-      error?: string;
-      rateLimited?: boolean;
-      retryAfterSec?: number;
-    };
-
-    if (!json || json.ok === false) {
-      return {
-        ok: false,
-        rateLimited: Boolean(json?.rateLimited),
-        retryAfterSec: typeof json?.retryAfterSec === 'number' ? json.retryAfterSec : undefined,
-        error:
-          (typeof json?.error === 'string' && json.error.trim()) ||
-          'پاسخی از دستیار دریافت نشد. لطفاً دوباره تلاش کنید.',
-      };
-    }
-
-    const replyText = typeof json.reply === 'string' ? json.reply.trim() : '';
-    if (!replyText) {
-      return {
-        ok: false,
-        error: 'پاسخ دستیار خالی بود. لطفاً پرسش خود را با عبارت دیگری بپرسید.',
-      };
-    }
-
-    return {
-      ok: true,
-      reply: replyText,
-      modelUsed: typeof json.modelUsed === 'string' ? json.modelUsed : undefined,
-      retrievedSources: grounded.retrievedCorpusContext,
-    };
-  } catch (err: unknown) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      return {
-        ok: false,
-        error: 'زمان انتظار برای دریافت پاسخ دستیار به پایان رسید. لطفاً دوباره تلاش کنید.',
-      };
-    }
+  if (!gasRes.ok) {
     return {
       ok: false,
-      error:
-        'برقراری ارتباط با سرور GAS ممکن نشد. اتصال اینترنت یا نشانی Web App را بررسی کنید.',
+      missingEndpoint: gasRes.errorKind === 'missing_endpoint',
+      errorKind: gasRes.errorKind,
+      rateLimited: gasRes.rateLimited,
+      retryAfterSec: gasRes.retryAfterSec,
+      error: gasRes.error,
     };
-  } finally {
-    window.clearTimeout(timer);
   }
+
+  const replyText = typeof gasRes.data.reply === 'string' ? gasRes.data.reply.trim() : '';
+  if (!replyText) {
+    return {
+      ok: false,
+      errorKind: 'api_error',
+      error: 'پاسخ دستیار خالی بود. لطفاً پرسش خود را با عبارت دیگری بپرسید.',
+    };
+  }
+
+  return {
+    ok: true,
+    reply: replyText,
+    modelUsed: typeof gasRes.data.modelUsed === 'string' ? gasRes.data.modelUsed : undefined,
+    retrievedSources: grounded.retrievedCorpusContext,
+  };
 }
 
 /**
@@ -494,78 +509,64 @@ export async function proofreadOrthographyWithAi(
     };
   }
 
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 20000);
+  const gasRes = await postToGasDetailed<{
+    ok?: boolean;
+    corrected?: string;
+    source?: string;
+    guardRejected?: boolean;
+    rateLimited?: boolean;
+    modelUsed?: string;
+    notes?: unknown[];
+    error?: string;
+  }>(
+    {
+      action: 'proofread_orthography',
+      clientId: getAssistantClientId(),
+      text: rawText.slice(0, 8000),
+    },
+    20000,
+  );
 
-  try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'proofread_orthography',
-        clientId: getAssistantClientId(),
-        text: rawText.slice(0, 8000),
-      }),
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      return {
-        ok: true,
-        text: deterministic.text,
-        changed: deterministic.changed,
-        source: 'deterministic',
-        fallbackNotice: `پاسخ سرور در دسترس نبود (کد ${response.status})؛ نسخهٔ نگارشی قطعی اعمال شد.`,
-      };
-    }
-
-    const json = (await response.json()) as {
-      ok?: boolean;
-      corrected?: string;
-      source?: string;
-      guardRejected?: boolean;
-      modelUsed?: string;
-      notes?: unknown[];
-    };
-
-    const candidate = typeof json?.corrected === 'string' ? json.corrected : '';
-    if (!json?.ok || !candidate || !verifyWordPreservation(rawText, candidate)) {
-      return {
-        ok: true,
-        text: deterministic.text,
-        changed: deterministic.changed,
-        source: 'deterministic',
-        guardRejected: true,
-        fallbackNotice:
-          'پیشنهاد هوشمند به‌دلیل تغییر واژگانی توسط نگهبان واژه رد شد و اصلاح قطعی جایگزین گردید.',
-      };
-    }
-
-    const notes = Array.isArray(json.notes)
-      ? json.notes.map((n) => String(n).trim()).filter(Boolean).slice(0, 6)
-      : undefined;
-
-    return {
-      ok: true,
-      text: candidate,
-      changed: candidate !== rawText,
-      source: json.source === 'ai' ? 'ai' : 'deterministic',
-      guardRejected: Boolean(json.guardRejected),
-      modelUsed: typeof json.modelUsed === 'string' ? json.modelUsed : undefined,
-      notes,
-      fallbackNotice: json.guardRejected
-        ? 'اصلاح هوشمند تغییر واژه داشت و به‌صورت خودکار به خروجی قطعی بازگردانده شد.'
-        : undefined,
-    };
-  } catch {
+  if (!gasRes.ok) {
     return {
       ok: true,
       text: deterministic.text,
       changed: deterministic.changed,
       source: 'deterministic',
-      fallbackNotice: 'اتصال به سرور ممکن نشد؛ اصلاح نگارشی قطعی اعمال شد.',
+      fallbackNotice: `${gasRes.error} نسخهٔ نگارشی قطعی و آفلاین اعمال شد.`,
     };
-  } finally {
-    window.clearTimeout(timer);
   }
+
+  const json = gasRes.data;
+  const candidate = typeof json?.corrected === 'string' ? json.corrected : '';
+  if (!candidate || !verifyWordPreservation(rawText, candidate)) {
+    return {
+      ok: true,
+      text: deterministic.text,
+      changed: deterministic.changed,
+      source: 'deterministic',
+      guardRejected: true,
+      fallbackNotice:
+        'پیشنهاد هوشمند به‌دلیل تغییر واژگانی توسط نگهبان واژه رد شد و اصلاح قطعی جایگزین گردید.',
+    };
+  }
+
+  const notes = Array.isArray(json.notes)
+    ? json.notes.map((n) => String(n).trim()).filter(Boolean).slice(0, 6)
+    : undefined;
+
+  return {
+    ok: true,
+    text: candidate,
+    changed: candidate !== rawText,
+    source: json.source === 'ai' ? 'ai' : 'deterministic',
+    guardRejected: Boolean(json.guardRejected),
+    modelUsed: typeof json.modelUsed === 'string' ? json.modelUsed : undefined,
+    notes,
+    fallbackNotice: json.guardRejected
+      ? 'اصلاح هوشمند تغییر واژه داشت و به‌صورت خودکار به خروجی قطعی بازگردانده شد.'
+      : json.rateLimited
+        ? 'سقف موقت درخواست‌های هوشمند پر شده بود؛ اصلاح نگارشی قطعی اعمال شد.'
+        : undefined,
+  };
 }

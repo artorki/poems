@@ -26,9 +26,10 @@ The Persian Poetry Web Application works **100% offline** using the bundled loca
    - **Who has access:** `Anyone`
 4. Click **Deploy**, authorize the requested Spreadsheet + External Request permissions, and copy the resulting **Web app URL** (`https://script.google.com/macros/s/.../exec`).
 
-## Step 5: Connect to the Frontend
-Set the shared fixed backend URL at build time:
-- **Build-time (shared for all users):** Set `VITE_GAS_ENDPOINT=https://script.google.com/macros/s/.../exec` in your local `.env` or GitHub Actions repository variables (`Settings → Secrets and variables → Actions → Variables`).
+## Step 5: Connect to the Frontend (Fixed Code-Side Endpoint)
+Set the shared fixed backend URL at the code/build level so every user automatically connects to the same endpoint with no UI setting to alter it:
+- **Code-side constant (simplest):** Paste your `/exec` URL into `FIXED_GAS_ENDPOINT` inside `src/services/linguisticService.ts`.
+- **Build-time variable (recommended for GitHub Pages):** Set `VITE_GAS_ENDPOINT=https://script.google.com/macros/s/.../exec` in your local `.env` or GitHub Actions repository variables (`Settings → Secrets and variables → Actions → Variables`). (`VITE_GAS_ENDPOINT` takes precedence over `FIXED_GAS_ENDPOINT` if both are set.)
 
 ## Automatic Cache Sheets
 On first request, `Code.gs` automatically creates three frozen-header tabs in your bound Google Sheet:

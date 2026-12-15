@@ -69,7 +69,7 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: /\/data\/(manifest|themes|glossary_core|enrichment_registry)\.json$/i,
+            urlPattern: /\/data\/(manifest|themes|glossary_core|enrichment_registry|enrichment_poems)\.json$/i,
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'poetry-core-metadata',

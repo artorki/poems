@@ -71,6 +71,10 @@
   transition: fill var(--transition-tactile);
 }
 
+.brand-logo--header .brand-logo-arch {
+  fill: var(--bg-elevated);
+}
+
 .brand-logo-wordmark {
   fill: var(--accent-jade);
   transition: fill var(--transition-tactile);

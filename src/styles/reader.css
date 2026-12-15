@@ -355,7 +355,7 @@
   padding-top: 1.4rem;
   border-top: 1px solid var(--border-hairline);
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 0.85rem;
 }
@@ -369,7 +369,12 @@
   font-size: var(--text-sm);
   color: var(--ink-secondary);
   max-width: 100%;
+  min-width: 0;
   transition: all var(--transition-tactile);
+}
+
+.nav-poem-btn svg {
+  flex-shrink: 0;
 }
 
 .nav-poem-btn:hover:not(:disabled) {
@@ -392,6 +397,9 @@
 }
 
 .nav-poem-label {
+  min-width: 0;
+  flex: 1 1 auto;
+  text-align: start;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -645,6 +653,20 @@
   flex: 1;
 }
 
+.marginalia-word-search {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  margin-bottom: 0.85rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.marginalia-word-search .editorial-input {
+  flex: 1;
+  min-width: 0;
+}
+
 .marginalia-section {
   display: flex;
   flex-direction: column;
@@ -678,6 +700,110 @@
   font-size: var(--text-sm);
   line-height: 1.85;
   color: var(--ink-secondary);
+}
+
+.marginalia-error-box {
+  border: 1px solid var(--accent-ruby-border);
+  background-color: var(--accent-ruby-soft);
+  padding: 0.7rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.marginalia-error-head {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  color: var(--accent-ruby);
+}
+
+.marginalia-error-text {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.8;
+  color: var(--ink-primary);
+}
+
+.marginalia-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.15rem;
+}
+
+.marginalia-hint-box {
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-paper);
+  padding: 0.65rem 0.75rem;
+}
+
+.marginalia-inline-loading {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--accent-jade-border);
+  background-color: var(--accent-jade-soft);
+  color: var(--accent-jade);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.marginalia-chip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.marginalia-word-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.12rem;
+  width: 100%;
+  text-align: start;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-paper);
+  font-size: var(--text-xs);
+  line-height: 1.65;
+  color: var(--ink-secondary);
+  transition: border-color var(--transition-tactile), background-color var(--transition-tactile);
+}
+
+.marginalia-word-chip:hover {
+  border-color: var(--accent-jade);
+  background-color: var(--bg-recessed);
+}
+
+.marginalia-word-chip strong {
+  color: var(--accent-ruby);
+  font-weight: var(--weight-bold);
+}
+
+.marginalia-notes-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.marginalia-note-item {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-paper);
+  font-size: var(--text-xs);
+  line-height: 1.85;
+  color: var(--ink-primary);
+}
+
+.marginalia-note-num {
+  color: var(--accent-jade);
 }
 
 .scansion-arkan-line {
@@ -847,8 +973,7 @@
   }
 
   .couplet-ornament {
-    font-size: 0.52rem;
-    opacity: 0.42;
+    display: none;
   }
 
   .couplet-margin-num {
@@ -868,13 +993,19 @@
   }
 
   .reader-footer-nav {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.65rem;
   }
 
   .reader-footer-center {
     grid-column: 1 / -1;
     order: -1;
     justify-self: center;
+  }
+
+  .nav-poem-btn {
+    padding: 0.5rem 0.65rem;
+    gap: 0.35rem;
   }
 
   .shortcut-legend {

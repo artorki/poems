@@ -121,6 +121,38 @@
   color: var(--ink-secondary);
 }
 
+.assistant-setup-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.assistant-gas-inline-form {
+  margin-top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.assistant-gas-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.assistant-gas-status {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.75;
+  color: var(--accent-ruby);
+}
+
+.assistant-gas-status[data-ok='true'] {
+  color: var(--accent-jade);
+}
+
 /* Dismissible Active Poem / Couplet Context Banner */
 .assistant-context-banner {
   border: 1px solid var(--accent-jade-border);
@@ -392,6 +424,56 @@
   unicode-bidi: isolate;
 }
 
+.assistant-rich-pre {
+  margin: 0.2rem 0;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.85em;
+  line-height: 1.75;
+  font-family: var(--font-poetry);
+  background-color: var(--bg-paper);
+  border: 1px solid var(--border-hairline);
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+
+.assistant-rich-pre code {
+  font-family: inherit;
+}
+
+.assistant-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 0.25rem 0;
+}
+
+.assistant-rich-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  background-color: var(--bg-paper);
+}
+
+.assistant-rich-table th,
+.assistant-rich-table td {
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--border-hairline);
+  text-align: start;
+  vertical-align: top;
+}
+
+.assistant-rich-table th {
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+  background-color: var(--bg-elevated);
+  color: var(--accent-jade);
+}
+
+.assistant-stream-end {
+  height: 1px;
+  scroll-margin-bottom: 12rem;
+}
+
 .assistant-poem-link {
   display: inline-flex;
   align-items: center;
@@ -453,6 +535,19 @@
   color: var(--accent-ruby);
 }
 
+.assistant-error-text {
+  flex: 1;
+  min-width: 14rem;
+  line-height: 1.8;
+}
+
+.assistant-error-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
 /* Editable Starter Chips */
 .assistant-starters {
   display: flex;
@@ -480,13 +575,26 @@
 
 /* Composer Dock */
 .assistant-composer {
-  position: sticky;
-  bottom: 0;
+  position: static;
   background-color: var(--bg-paper);
   padding-top: 0.5rem;
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
+}
+
+.assistant-composer[data-has-messages='true'] {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  padding-bottom: 0.75rem;
+}
+
+@media (max-height: 540px) {
+  .assistant-composer[data-has-messages='true'] {
+    position: static;
+    padding-bottom: 0;
+  }
 }
 
 .assistant-composer-box {

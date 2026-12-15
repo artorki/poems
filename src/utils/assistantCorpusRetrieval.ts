@@ -1,3 +1,4 @@
+import { buildDataUrl } from './baseUrl';
 import { buildPoemDeepLink } from '../hooks/useHashRouter';
 import {
   findBookForPoemId,
@@ -90,48 +91,67 @@ interface CandidateHit {
 }
 
 const STOPWORDS = new Set<string>([
-  'و', 'در', 'به', 'از', 'که', 'این', 'آن', 'است', 'را', 'با', 'برای', 'یک', 'هم',
+  'و', 'در', 'به', 'از', 'که', 'این', 'آن', 'است', 'را', 'با', 'برای', 'یک', 'دو', 'سه', 'هم',
   'تا', 'بر', 'یا', 'چون', 'چو', 'اگر', 'گر', 'اما', 'ولی', 'من', 'تو', 'او', 'ما',
   'شما', 'ایشان', 'خود', 'چه', 'کی', 'کجا', 'چرا', 'چطور', 'چگونه', 'چند', 'همه',
   'هیچ', 'هر', 'نیز', 'درباره', 'معنی', 'واژه', 'کلمه', 'شعر', 'بیت', 'ابیات',
-  'شاعر', 'قصیده', 'غزل', 'رباعی', 'مثنوی', 'قطعه', 'بگو', 'بده', 'بنویس', 'توضیح',
-  'تحلیل', 'پیشنهاد', 'معرفی', 'کدام', 'هست', 'دارد', 'دارم', 'میخواهم', 'می‌خواهم',
+  'شاعر', 'شاعران', 'سایر', 'دیگر', 'دیگه', 'دگر', 'قصیده', 'غزل', 'رباعی', 'مثنوی', 'قطعه',
+  'بگو', 'بگویید', 'بده', 'بدهید', 'بنویس', 'بنویسید', 'توضیح', 'تحلیل', 'بررسی', 'مقایسه',
+  'پیشنهاد', 'معرفی', 'کدام', 'هست', 'دارد', 'دارم', 'میخواهم', 'می‌خواهم',
   'لطفا', 'لطفاً', 'کن', 'کنید', 'باش', 'باشد', 'شود', 'چیست', 'کیست', 'کجاست',
-  'دارند', 'بود', 'شد', 'نیست', 'های', 'هایی', 'ترین', 'تر', 'روی', 'زیر', 'پیش',
+  'دارند', 'بود', 'شد', 'نیست', 'ها', 'های', 'هایی', 'ترین', 'تر', 'روی', 'زیر', 'پیش',
   'پس', 'میان', 'سراسر', 'سرودن', 'وزن', 'عروض', 'قافیه', 'ردیف', 'آرایه', 'ریشه',
-  'ویرایش', 'متن', 'فارسی', 'کلاسیک', 'ادب', 'ادبیات', 'مضمون', 'هم‌مضمون',
+  'ویرایش', 'متن', 'فارسی', 'کلاسیک', 'ادب', 'ادبیات', 'مضمون', 'هم‌مضمون', 'قرابت', 'معنایی',
+  'ای', 'نه', 'رو', 'یه', 'سلام', 'ممنون', 'تشکر', 'سپاس', 'آیا', 'مثل', 'مانند',
+  'یعنی', 'فقط', 'خیلی', 'بسیار', 'سوال', 'پرسش', 'جواب', 'پاسخ', 'مفهوم', 'موضوع',
 ]);
 
 const POET_ALIASES: Record<string, string[]> = {
-  hafez: ['حافظ', 'لسان الغیب', 'خواجه شیراز'],
-  saadi: ['سعدی', 'شیخ اجل', 'بوستان', 'گلستان'],
-  moulavi: ['مولانا', 'مولوی', 'جلال الدین', 'شمس تبریزی', 'مثنوی معنوی', 'دیوان شمس'],
-  ferdousi: ['فردوسی', 'شاهنامه'],
-  khayyam: ['خیام'],
-  attar: ['عطار', 'منطق الطیر', 'تذکره الاولیا'],
-  nezami: ['نظامی', 'خسرو و شیرین', 'لیلی و مجنون', 'هفت پیکر'],
-  saeb: ['صائب', 'صایب'],
-  bidel: ['بیدل'],
+  hafez: ['حافظ', 'حافظ شیرازی', 'لسان الغیب', 'خواجه شیراز'],
+  saadi: ['سعدی', 'سعدی شیرازی', 'شیخ اجل', 'بوستان', 'گلستان'],
+  moulavi: ['مولانا', 'مولوی', 'رومی', 'جلال الدین', 'شمس تبریزی', 'مثنوی معنوی', 'دیوان شمس'],
+  ferdousi: ['فردوسی', 'حکیم فردوسی', 'شاهنامه'],
+  khayyam: ['خیام', 'خیام نیشابوری'],
+  attar: ['عطار', 'عطار نیشابوری', 'منطق الطیر', 'تذکره الاولیا'],
+  nezami: ['نظامی', 'نظامی گنجوی', 'خسرو و شیرین', 'لیلی و مجنون', 'هفت پیکر', 'مخزن الاسرار'],
+  saeb: ['صائب', 'صایب', 'صائب تبریزی'],
+  bidel: ['بیدل', 'بیدل دهلوی'],
   babataher: ['باباطاهر', 'بابا طاهر'],
-  parvin: ['پروین', 'اعتصامی'],
+  parvin: ['پروین', 'پروین اعتصامی', 'اعتصامی'],
   shahriar: ['شهریار'],
-  'ahmd-shamlv': ['شاملو'],
-  'shrab-sphri': ['سهراب', 'سپهری'],
-  'frvgh-frkhzad': ['فروغ', 'فرخزاد'],
-  'mhdi-akhvan-sals': ['اخوان', 'مهدی اخوان'],
-  nima: ['نیما', 'یوشیج'],
+  'ahmd-shamlv': ['شاملو', 'احمد شاملو'],
+  'shrab-sphri': ['سهراب', 'سپهری', 'سهراب سپهری'],
+  'frvgh-frkhzad': ['فروغ', 'فرخزاد', 'فروغ فرخزاد'],
+  'mhdi-akhvan-sals': ['اخوان', 'اخوان ثالث', 'مهدی اخوان'],
+  'nima-ivshij': ['نیما', 'یوشیج', 'نیما یوشیج'],
+  saih: ['سایه', 'هوشنگ ابتهاج', 'ابتهاج'],
+  rahi: ['رهی', 'معیری', 'رهی معیری'],
+  iqbal: ['اقبال', 'اقبال لاهوری', 'علامه اقبال'],
+  'fridvn-mshiri': ['مشیری', 'فریدون مشیری'],
+  'mhmdrza-shfiei-kdkni': ['شفیعی', 'شفیعی کدکنی'],
+  'mhmdeli-bhmni': ['بهمنی', 'محمدعلی بهمنی'],
   khaghani: ['خاقانی'],
   sanaee: ['سنایی'],
   anvari: ['انوری'],
   roodaki: ['رودکی'],
   jami: ['جامی'],
   eraghi: ['عراقی'],
-  vahshi: ['وحشی', 'بافقی'],
-  forooghi: ['فروغی', 'بسطامی'],
+  vahshi: ['وحشی', 'وحشی بافقی'],
+  forooghi: ['فروغی', 'فروغی بسطامی'],
   bahar: ['ملک الشعرا بهار', 'بهار'],
   naserkhosro: ['ناصرخسرو', 'ناصر خسرو'],
+  bahaee: ['شیخ بهایی', 'بهایی'],
+  shabestari: ['شبستری', 'محمود شبستری', 'گلشن راز'],
+  abusaeed: ['ابوسعید', 'ابوسعید ابوالخیر'],
+  obeyd: ['عبید', 'عبید زاکانی'],
+  khosro: ['امیرخسرو', 'امیر خسرو', 'خسرو دهلوی'],
+  khajoo: ['خواجو', 'خواجوی کرمانی'],
+  hatef: ['هاتف', 'هاتف اصفهانی'],
+  manoochehri: ['منوچهری', 'منوچهری دامغانی'],
+  farrokhi: ['فرخی', 'فرخی سیستانی'],
+  onsori: ['عنصری'],
+  mohtasham: ['محتشم', 'محتشم کاشانی'],
   'fazl-nzri': ['فاضل نظری'],
-  qeysar: ['قیصر', 'امین پور'],
   'simin-bhbhani': ['سیمین بهبهانی', 'بهبهانی'],
 };
 
@@ -163,7 +183,7 @@ async function fetchJsonCached<T>(
   if (existing) return existing;
 
   try {
-    const res = await fetch(`./data/${cleanPath}`);
+    const res = await fetch(buildDataUrl(cleanPath));
     if (!res.ok) return null;
     const data = (await res.json()) as T;
     if (cache.size >= maxSize) {
@@ -220,7 +240,6 @@ function extractKeywords(rawPrompt: string): string[] {
 function detectMentionedPoets(
   queryNorm: string,
   manifest: CorpusManifest,
-  activePoetSlug?: string,
 ): PoetMeta[] {
   const querySpaced = ` ${queryNorm.replace(/\u200c/g, ' ')} `;
   const scored: Array<{ poet: PoetMeta; score: number }> = [];
@@ -248,10 +267,6 @@ function detectMentionedPoets(
           score += 9;
         }
       }
-    }
-
-    if (activePoetSlug && poet.slug === activePoetSlug && score === 0) {
-      score += 2;
     }
 
     if (score > 0 && !seenSlugs.has(poet.slug)) {
@@ -408,7 +423,7 @@ async function resolveAndHydrateCandidate(
   };
 }
 
-async function buildUserLibraryContext(
+export async function buildUserLibraryContext(
   manifest: CorpusManifest,
   phrases: string[],
   keywords: string[],
@@ -504,6 +519,9 @@ export async function retrieveAssistantGroundedContext(
     manifest?: CorpusManifest | null;
     activePoetSlug?: string;
     activePoemId?: string;
+    activeCoupletText?: string;
+    activePoemText?: string;
+    historyUserHint?: string;
     shareTasteWithAi?: boolean;
   },
 ): Promise<AssistantGroundedBundle> {
@@ -515,19 +533,42 @@ export async function retrieveAssistantGroundedContext(
 
   const queryNorm = normalizePersian(prompt);
   const phrases = extractQuotedPhrases(prompt);
-  const keywords = extractKeywords(prompt);
+  let keywords = extractKeywords(prompt);
   const shareTaste = Boolean(options?.shareTasteWithAi);
+
+  const asksOtherPoets =
+    /شاعران\s+(?:دیگر|دیگه)|سایر\s+شاعران|شاعر\s+(?:دیگر|دیگه)|غیر\s+از\s+این\s+شاعر/.test(
+      queryNorm.replace(/\u200c/g, ' '),
+    );
+
+  // If the user references the attached couplet/poem (e.g. "هم‌مضمون با این بیت") or asks a
+  // short follow-up with few content keywords, augment keywords from the attached couplet/poem.
+  const referencesAttachedContext =
+    /این\s+(?:بیت|مصرع|شعر|غزل)|هم[\s\u200c]*مضمون|قرابت/.test(queryNorm);
+  if ((referencesAttachedContext || keywords.length < 2) && (options?.activeCoupletText || options?.activePoemText)) {
+    const contextSeed = options.activeCoupletText || (options.activePoemText ?? '').slice(0, 400);
+    const contextKeywords = extractKeywords(contextSeed).slice(0, 5);
+    const merged = new Set([...keywords, ...contextKeywords]);
+    keywords = Array.from(merged).slice(0, 12);
+  }
 
   const userLibraryPromise = shareTaste
     ? buildUserLibraryContext(manifest, phrases, keywords)
     : Promise.resolve(undefined);
 
-  const mentionedPoets = detectMentionedPoets(queryNorm, manifest, options?.activePoetSlug);
+  let mentionedPoets = detectMentionedPoets(queryNorm, manifest);
+  if (mentionedPoets.length === 0 && !asksOtherPoets && options?.historyUserHint) {
+    const historyNorm = normalizePersian(options.historyUserHint);
+    if (historyNorm) {
+      mentionedPoets = detectMentionedPoets(historyNorm, manifest);
+    }
+  }
   const mentionedSlugs = new Set(mentionedPoets.map((p) => p.slug));
 
   const candidateMap = new Map<string, CandidateHit>();
   const addCandidate = (hit: CandidateHit) => {
     if (options?.activePoemId && hit.poemId === options.activePoemId) return;
+    if (asksOtherPoets && options?.activePoetSlug && hit.poetSlug === options.activePoetSlug) return;
     const prev = candidateMap.get(hit.poemId);
     if (!prev || hit.score > prev.score) {
       candidateMap.set(hit.poemId, hit);
@@ -536,8 +577,12 @@ export async function retrieveAssistantGroundedContext(
 
   // 1) Fast thematic + sample scan via themes.json (61 KB cached)
   const themesCatalog = await loadThemesCatalog().catch(() => null);
+  const themeQueryNorm =
+    referencesAttachedContext && options?.activeCoupletText
+      ? `${queryNorm} ${normalizePersian(options.activeCoupletText)}`
+      : queryNorm;
   const matchedThemes = themesCatalog
-    ? scoreMatchedThemes(queryNorm, keywords, themesCatalog.themes)
+    ? scoreMatchedThemes(themeQueryNorm, keywords, themesCatalog.themes)
     : [];
 
   if (themesCatalog) {
@@ -569,7 +614,7 @@ export async function retrieveAssistantGroundedContext(
     }
   }
 
-  // 2) Targeted search/ shards for mentioned poets, or user taste / classical anchor poets
+  // 2) Targeted search/ shards for explicitly mentioned poets, or user taste / classical anchor poets
   const shardTargets: Array<{ poet: PoetMeta; shard: string; isExplicitPoet: boolean }> = [];
   for (const poet of mentionedPoets) {
     for (const shard of poet.search_shards.slice(0, 3)) {
@@ -577,16 +622,19 @@ export async function retrieveAssistantGroundedContext(
     }
   }
 
-  // If no poet explicitly mentioned (or few shard targets), also scan taste/classical anchor first shards
+  // If no poet explicitly mentioned, scan taste/classical anchor first shards (plus active poet if not asking for other poets)
   if (shardTargets.length === 0 && (phrases.length > 0 || keywords.length > 0)) {
     const taste = shareTaste ? getReadingTasteProfile() : null;
     const tasteSlugs = taste
       ? getTopWeightedKeys(taste.poets, 3, taste.dislikedPoets).map((x) => x.key)
       : [];
-    const anchorSlugs = Array.from(new Set([...tasteSlugs, ...CORE_CLASSICAL_POET_SLUGS])).slice(
-      0,
-      7,
-    );
+    const activeSeed =
+      !asksOtherPoets && options?.activePoetSlug ? [options.activePoetSlug] : [];
+    const anchorSlugs = Array.from(
+      new Set([...activeSeed, ...tasteSlugs, ...CORE_CLASSICAL_POET_SLUGS]),
+    )
+      .filter((slug) => !(asksOtherPoets && slug === options?.activePoetSlug))
+      .slice(0, 7);
     for (const slug of anchorSlugs) {
       const p = manifest.poets.find((item) => item.slug === slug);
       if (p && p.search_shards[0]) {
@@ -641,7 +689,7 @@ export async function retrieveAssistantGroundedContext(
   if (
     candidateMap.size < 3 &&
     (phrases.length > 0 || keywords.length > 0) &&
-    Date.now() - startedAt < 500 &&
+    Date.now() - startedAt < 1600 &&
     manifest.global_search_shards.length > 0
   ) {
     const step = Math.max(1, Math.floor(manifest.global_search_shards.length / 4));
@@ -689,14 +737,24 @@ export async function retrieveAssistantGroundedContext(
     selectedCandidates.push(cand);
   }
 
-  const [hydratedList, userLibraryContext] = await Promise.all([
-    Promise.all(
-      selectedCandidates.map((cand) =>
-        resolveAndHydrateCandidate(cand, manifest, phrases, keywords),
-      ),
+  let hydrateTimer: number | undefined;
+  const hydratePromise = Promise.all(
+    selectedCandidates.map((cand) =>
+      resolveAndHydrateCandidate(cand, manifest, phrases, keywords).catch(() => null),
     ),
-    userLibraryPromise,
-  ]);
+  );
+  const hydratedList = await Promise.race([
+    hydratePromise,
+    new Promise<Array<RetrievedPoemEvidence | null>>((resolve) => {
+      hydrateTimer = window.setTimeout(() => resolve([]), 2200);
+    }),
+  ]).finally(() => {
+    if (hydrateTimer !== undefined) {
+      window.clearTimeout(hydrateTimer);
+    }
+  });
+
+  const userLibraryContext = await userLibraryPromise;
 
   const retrievedCorpusContext = hydratedList.filter(
     (item): item is RetrievedPoemEvidence => item !== null,

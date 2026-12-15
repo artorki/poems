@@ -32,7 +32,7 @@ import {
   type AssistantThread,
   type AssistantUserProfile,
 } from '../services/assistantService';
-import { getGasEndpoint } from '../services/linguisticService';
+import { getGasEndpoint, type GasErrorKind } from '../services/linguisticService';
 import { getTasteSummaryForAssistant } from '../services/readingTasteService';
 import type { CorpusManifest } from '../types/corpus';
 import { toPersianDigits } from '../utils/persian';
@@ -61,27 +61,58 @@ type OpenPoemHandler = (
 
 function parsePoemDeepLink(rawHref: string): {
   poetSlug: string;
+  bookSlug?: string;
   poemId: string;
   coupletIndex?: number;
   normalizedHref: string;
 } | null {
-  const cleaned = rawHref.trim().replace(/^`+|`+$/g, '');
-  const match = cleaned.match(/^#\/poem\/([^/?#\s]+)\/([^/?#\s]+)(?:\?b=(\d+))?$/);
-  if (!match) return null;
-  try {
-    const poetSlug = decodeURIComponent(match[1]);
-    const poemId = decodeURIComponent(match[2]);
-    const coupletIndex = match[3] !== undefined ? Number(match[3]) : undefined;
-    if (!poetSlug || !poemId) return null;
-    return {
-      poetSlug,
-      poemId,
-      coupletIndex,
-      normalizedHref: cleaned,
-    };
-  } catch {
-    return null;
+  const cleaned = rawHref
+    .trim()
+    .replace(/^`+|`+$/g, '')
+    .replace(/[,:،؛؟!.)»\]"']+$/, '');
+
+  const poemMatch = cleaned.match(/^#\/poem\/([^/?#\s]+)\/([^/?#\s]+)(?:\?b=(\d+))?$/);
+  if (poemMatch) {
+    try {
+      const poetSlug = decodeURIComponent(poemMatch[1]);
+      const poemId = decodeURIComponent(poemMatch[2]);
+      const coupletIndex = poemMatch[3] !== undefined ? Number(poemMatch[3]) : undefined;
+      if (!poetSlug || !poemId) return null;
+      return {
+        poetSlug,
+        poemId,
+        coupletIndex,
+        normalizedHref: cleaned,
+      };
+    } catch {
+      return null;
+    }
   }
+
+  const poetBookPoemMatch = cleaned.match(
+    /^#\/poet\/([^/?#\s]+)\/([^/?#\s]+)\/([^/?#\s]+)(?:\?b=(\d+))?$/,
+  );
+  if (poetBookPoemMatch) {
+    try {
+      const poetSlug = decodeURIComponent(poetBookPoemMatch[1]);
+      const bookSlug = decodeURIComponent(poetBookPoemMatch[2]);
+      const poemId = decodeURIComponent(poetBookPoemMatch[3]);
+      const coupletIndex =
+        poetBookPoemMatch[4] !== undefined ? Number(poetBookPoemMatch[4]) : undefined;
+      if (!poetSlug || !poemId) return null;
+      return {
+        poetSlug,
+        bookSlug,
+        poemId,
+        coupletIndex,
+        normalizedHref: cleaned,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
 }
 
 function renderInlineFormatting(
@@ -91,7 +122,7 @@ function renderInlineFormatting(
   poetNameMap?: Record<string, string>,
 ): React.ReactNode[] {
   const tokenRegex =
-    /(\[[^\]\n]+\]\(#\/poem\/[^)\s]+\)|`#\/poem\/[^`\s]+`|#\/poem\/[^\s،؛؟!.)»\]"']+|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
+    /(\[[^\]\n]+\]\(#\/(?:poem|poet)\/[^)\s]+\)|`#\/(?:poem|poet)\/[^`\s]+`|#\/(?:poem|poet)\/[^\s,:،؛؟!.)»\]"']+|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
   const parts: React.ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -103,24 +134,38 @@ function renderInlineFormatting(
     }
     const token = match[0];
 
-    const mdLinkMatch = token.match(/^\[([^\]\n]+)\]\((#\/poem\/[^)\s]+)\)$/);
+    const mdLinkMatch = token.match(/^\[([^\]\n]+)\]\((#\/(?:poem|poet)\/[^)\s]+)\)$/);
     if (mdLinkMatch && onOpenPoem) {
       const label = mdLinkMatch[1];
       const parsed = parsePoemDeepLink(mdLinkMatch[2]);
       if (parsed) {
+        const validPoet =
+          !poetNameMap ||
+          Object.keys(poetNameMap).length === 0 ||
+          parsed.poetSlug in poetNameMap;
+        if (validPoet) {
+          parts.push(
+            <a
+              key={`${keyPrefix}-pl-${idx}`}
+              href={parsed.normalizedHref}
+              className="assistant-poem-link"
+              onClick={(e) => {
+                e.preventDefault();
+                onOpenPoem(parsed.poetSlug, parsed.bookSlug, parsed.poemId, parsed.coupletIndex);
+              }}
+            >
+              <BookOpen size={12} aria-hidden="true" />
+              <span>{renderInlineFormatting(label, `${keyPrefix}-pll-${idx}`, undefined, poetNameMap)}</span>
+            </a>,
+          );
+          lastIndex = match.index + token.length;
+          idx += 1;
+          continue;
+        }
         parts.push(
-          <a
-            key={`${keyPrefix}-pl-${idx}`}
-            href={parsed.normalizedHref}
-            className="assistant-poem-link"
-            onClick={(e) => {
-              e.preventDefault();
-              onOpenPoem(parsed.poetSlug, undefined, parsed.poemId, parsed.coupletIndex);
-            }}
-          >
-            <BookOpen size={12} aria-hidden="true" />
-            <span>{label}</span>
-          </a>,
+          <span key={`${keyPrefix}-plinv-${idx}`}>
+            {renderInlineFormatting(label, `${keyPrefix}-plinvl-${idx}`, undefined, poetNameMap)}
+          </span>,
         );
         lastIndex = match.index + token.length;
         idx += 1;
@@ -130,32 +175,35 @@ function renderInlineFormatting(
 
     const bareParsed = onOpenPoem ? parsePoemDeepLink(token) : null;
     if (bareParsed && onOpenPoem) {
-      const poetLabel = poetNameMap?.[bareParsed.poetSlug];
-      const displayLabel = poetLabel
-        ? `مشاهدهٔ اثر (${poetLabel})`
-        : 'مشاهدهٔ اثر در گنجینه';
-      parts.push(
-        <a
-          key={`${keyPrefix}-bp-${idx}`}
-          href={bareParsed.normalizedHref}
-          className="assistant-poem-link"
-          onClick={(e) => {
-            e.preventDefault();
-            onOpenPoem(
-              bareParsed.poetSlug,
-              undefined,
-              bareParsed.poemId,
-              bareParsed.coupletIndex,
-            );
-          }}
-        >
-          <BookOpen size={12} aria-hidden="true" />
-          <span>{displayLabel}</span>
-        </a>,
-      );
-      lastIndex = match.index + token.length;
-      idx += 1;
-      continue;
+      const poetKnown = !poetNameMap || Object.keys(poetNameMap).length === 0 || bareParsed.poetSlug in poetNameMap;
+      if (poetKnown) {
+        const poetLabel = poetNameMap?.[bareParsed.poetSlug];
+        const displayLabel = poetLabel
+          ? `مشاهدهٔ اثر (${poetLabel})`
+          : 'مشاهدهٔ اثر در گنجینه';
+        parts.push(
+          <a
+            key={`${keyPrefix}-bp-${idx}`}
+            href={bareParsed.normalizedHref}
+            className="assistant-poem-link"
+            onClick={(e) => {
+              e.preventDefault();
+              onOpenPoem(
+                bareParsed.poetSlug,
+                bareParsed.bookSlug,
+                bareParsed.poemId,
+                bareParsed.coupletIndex,
+              );
+            }}
+          >
+            <BookOpen size={12} aria-hidden="true" />
+            <span>{displayLabel}</span>
+          </a>,
+        );
+        lastIndex = match.index + token.length;
+        idx += 1;
+        continue;
+      }
     }
 
     if (token.startsWith('**') && token.endsWith('**')) {
@@ -189,6 +237,18 @@ function renderInlineFormatting(
   return parts;
 }
 
+function splitMarkdownTableRow(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  return trimmed.split('|').map((cell) => cell.trim());
+}
+
+function isMarkdownTableSeparator(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.includes('|') && !trimmed.includes('-')) return false;
+  const cells = splitMarkdownTableRow(trimmed);
+  return cells.length >= 2 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+}
+
 function FormattedAssistantText({
   text,
   onOpenPoem,
@@ -213,13 +273,31 @@ function FormattedAssistantText({
         continue;
       }
 
+      if (trimmed.startsWith('```')) {
+        const codeLines: string[] = [];
+        i += 1;
+        while (i < lines.length && !lines[i].trim().startsWith('```')) {
+          codeLines.push(lines[i]);
+          i += 1;
+        }
+        if (i < lines.length && lines[i].trim().startsWith('```')) {
+          i += 1;
+        }
+        out.push(
+          <pre key={`pre-${blockKey++}`} className="assistant-rich-pre">
+            <code>{codeLines.join('\n')}</code>
+          </pre>,
+        );
+        continue;
+      }
+
       if (/^(-{3,}|\*{3,})$/.test(trimmed)) {
         out.push(<hr key={`hr-${blockKey++}`} className="assistant-rich-hr" />);
         i += 1;
         continue;
       }
 
-      const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+      const headingMatch = trimmed.match(/^(#{1,6})\s+(.+)$/);
       if (headingMatch) {
         const level = headingMatch[1].length;
         const content = renderInlineFormatting(
@@ -242,6 +320,53 @@ function FormattedAssistantText({
           );
         }
         i += 1;
+        continue;
+      }
+
+      if (
+        trimmed.includes('|') &&
+        i + 1 < lines.length &&
+        isMarkdownTableSeparator(lines[i + 1])
+      ) {
+        const headers = splitMarkdownTableRow(trimmed);
+        i += 2;
+        const rows: string[][] = [];
+        while (i < lines.length && lines[i].trim().includes('|')) {
+          rows.push(splitMarkdownTableRow(lines[i]));
+          i += 1;
+        }
+        const tblKey = blockKey++;
+        out.push(
+          <div key={`tbl-${tblKey}`} className="assistant-table-wrap">
+            <table className="assistant-rich-table">
+              <thead>
+                <tr>
+                  {headers.map((cell, cIdx) => (
+                    <th key={cIdx}>
+                      {renderInlineFormatting(cell, `tbl-${tblKey}-h-${cIdx}`, onOpenPoem, poetNameMap)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, rIdx) => (
+                  <tr key={rIdx}>
+                    {headers.map((_, cIdx) => (
+                      <td key={cIdx}>
+                        {renderInlineFormatting(
+                          row[cIdx] ?? '',
+                          `tbl-${tblKey}-r-${rIdx}-${cIdx}`,
+                          onOpenPoem,
+                          poetNameMap,
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>,
+        );
         continue;
       }
 
@@ -299,7 +424,12 @@ function FormattedAssistantText({
       while (
         i < lines.length &&
         lines[i].trim() !== '' &&
-        !/^(#{1,4}\s+|>\s?|[-*•]\s+|[\d۰-۹]+[.)]\s+|-{3,}$|\*{3,}$)/.test(lines[i].trim())
+        !/^(#{1,6}\s+|>\s?|[-*•]\s+|[\d۰-۹]+[.)]\s+|-{3,}$|\*{3,}$|```)/.test(lines[i].trim()) &&
+        !(
+          lines[i].trim().includes('|') &&
+          i + 1 < lines.length &&
+          isMarkdownTableSeparator(lines[i + 1])
+        )
       ) {
         paraLines.push(lines[i]);
         i += 1;
@@ -371,7 +501,11 @@ export function AssistantView({
     message: string;
     undoText?: string;
   } | null>(null);
-  const [sendError, setSendError] = useState<{ text: string } | null>(null);
+  const [sendError, setSendError] = useState<{
+    text: string;
+    missingEndpoint?: boolean;
+    errorKind?: GasErrorKind;
+  } | null>(null);
   const gasConfigured = Boolean(getGasEndpoint());
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -380,6 +514,13 @@ export function AssistantView({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const streamEndRef = useRef<HTMLDivElement | null>(null);
   const handledLaunchKeyRef = useRef<number>(contextLaunchKey);
+  const activeThreadIdRef = useRef<string>(activeThread.id);
+  const userInteractedRef = useRef<boolean>(false);
+  const deletedThreadIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    activeThreadIdRef.current = activeThread.id;
+  }, [activeThread.id]);
 
   const poetNameMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -401,7 +542,7 @@ export function AssistantView({
       .then((list) => {
         if (!active) return;
         setThreads(list);
-        if (!initialContext && list.length > 0) {
+        if (!initialContext && list.length > 0 && !userInteractedRef.current) {
           setActiveThread(list[0]);
         }
         setThreadsLoaded(true);
@@ -420,6 +561,7 @@ export function AssistantView({
     if (contextLaunchKey === handledLaunchKeyRef.current) return;
     handledLaunchKeyRef.current = contextLaunchKey;
     if (initialContext) {
+      userInteractedRef.current = true;
       setActiveThread(buildDraftThread(initialContext));
       setSendError(null);
       setInput('');
@@ -457,50 +599,59 @@ export function AssistantView({
   }, []);
 
   const handleNewThread = useCallback(() => {
+    userInteractedRef.current = true;
     setActiveThread(buildDraftThread(null));
     setSendError(null);
     setInput('');
     setDrawerOpen(false);
+    onDismissContext?.();
     window.setTimeout(() => textareaRef.current?.focus(), 40);
-  }, []);
+  }, [onDismissContext]);
 
-  const handleSelectThread = useCallback((thread: AssistantThread) => {
-    setActiveThread(thread);
-    setSendError(null);
-    setDrawerOpen(false);
-  }, []);
+  const handleSelectThread = useCallback(
+    (thread: AssistantThread) => {
+      userInteractedRef.current = true;
+      setActiveThread(thread);
+      setSendError(null);
+      setDrawerOpen(false);
+      onDismissContext?.();
+    },
+    [onDismissContext],
+  );
 
   const handleDeleteThread = useCallback(
     async (id: string) => {
+      userInteractedRef.current = true;
+      deletedThreadIdsRef.current.add(id);
       try {
         await deleteAssistantThread(id);
       } catch {
         // Ignore IDB errors
       }
-      const nextList = threads.filter((t) => t.id !== id);
-      setThreads(nextList);
-      if (activeThread.id === id) {
-        setActiveThread(nextList[0] ?? buildDraftThread(null));
-        setSendError(null);
-      }
+      setThreads((prev) => {
+        const nextList = prev.filter((t) => t.id !== id);
+        if (activeThreadIdRef.current === id) {
+          setActiveThread(nextList[0] ?? buildDraftThread(null));
+          setSendError(null);
+        }
+        return nextList;
+      });
     },
-    [threads, activeThread.id],
+    [],
   );
 
   const handleDismissContext = useCallback(() => {
-    setActiveThread((prev) => {
-      const updated: AssistantThread = {
-        ...prev,
-        poemContext: null,
-        updatedAt: prev.messages.length > 0 ? Date.now() : prev.updatedAt,
-      };
-      if (prev.messages.length > 0) {
-        saveAssistantThread(updated).then(refreshThreads).catch(() => {});
-      }
-      return updated;
-    });
+    const updated: AssistantThread = {
+      ...activeThread,
+      poemContext: null,
+      updatedAt: activeThread.messages.length > 0 ? Date.now() : activeThread.updatedAt,
+    };
+    setActiveThread(updated);
+    if (activeThread.messages.length > 0) {
+      saveAssistantThread(updated).then(refreshThreads).catch(() => {});
+    }
     onDismissContext?.();
-  }, [onDismissContext, refreshThreads]);
+  }, [activeThread, onDismissContext, refreshThreads]);
 
   const handleUseStarter = useCallback((starterText: string) => {
     setInput(starterText);
@@ -520,32 +671,126 @@ export function AssistantView({
 
     setProofreading(true);
     setProofreadStatus(null);
-    const res = await proofreadOrthographyWithAi(raw, gasConfigured);
-    setProofreading(false);
-
-    if (res.changed) {
-      setInput(res.text);
-      const sourceLabel =
-        res.source === 'ai'
-          ? `ویرایش نگارشی هوشمند (${formatAssistantModelName(res.modelUsed)}) اعمال شد`
-          : res.guardRejected
-            ? 'اصلاح نگارشی قطعی اعمال شد (نگهبان واژه از تغییر واژگان جلوگیری کرد)'
-            : 'اصلاح نگارشی و نیم‌فاصله اعمال شد';
+    try {
+      const res = await proofreadOrthographyWithAi(raw, gasConfigured);
+      if (res.changed) {
+        setInput(res.text);
+        const sourceLabel =
+          res.source === 'ai'
+            ? `ویرایش نگارشی هوشمند (${formatAssistantModelName(res.modelUsed)}) اعمال شد`
+            : res.fallbackNotice
+              ? res.fallbackNotice
+              : res.guardRejected
+                ? 'اصلاح نگارشی قطعی اعمال شد (نگهبان واژه از تغییر واژگان جلوگیری کرد)'
+                : 'اصلاح نگارشی و نیم‌فاصله اعمال شد';
+        setProofreadStatus({
+          message: sourceLabel,
+          undoText: raw,
+        });
+      } else {
+        setProofreadStatus({
+          message: res.fallbackNotice
+            ? `${res.fallbackNotice} متن نیاز به تغییر نگارشی نداشت.`
+            : 'نگارش و فاصله‌گذاری متن بدون نیاز به تغییر است.',
+        });
+      }
+    } catch {
       setProofreadStatus({
-        message: sourceLabel,
-        undoText: raw,
+        message: 'خطا در بررسی نگارشی رخ داد. لطفاً دوباره تلاش کنید.',
       });
-    } else {
-      setProofreadStatus({
-        message: 'نگارش و فاصله‌گذاری متن بدون نیاز به تغییر است.',
-      });
+    } finally {
+      setProofreading(false);
     }
   }, [input, proofreading, sending, gasConfigured]);
+
+  const dispatchAssistantTurn = useCallback(
+    async (
+      messageText: string,
+      priorHistory: AssistantMessage[],
+      threadForAppend: AssistantThread,
+    ) => {
+      setSending(true);
+      let response: Awaited<ReturnType<typeof sendAssistantMessage>>;
+      try {
+        response = await sendAssistantMessage({
+          message: messageText,
+          history: priorHistory.map((m) => ({ role: m.role, text: m.text })),
+          userProfile: profile,
+          poemContext: threadForAppend.poemContext,
+          tasteSummary: profile.shareTasteWithAi ? tastePreview : undefined,
+          manifest,
+        });
+      } catch {
+        setSending(false);
+        if (activeThreadIdRef.current === threadForAppend.id) {
+          setSendError({
+            text: 'در ارسال پیام به دستیار خطایی پیش آمد. لطفاً اتصال اینترنت خود را بررسی کرده و دوباره تلاش کنید.',
+            errorKind: 'network',
+          });
+          window.setTimeout(() => {
+            streamEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+          }, 40);
+        }
+        return;
+      }
+      setSending(false);
+
+      if (!response.ok) {
+        if (activeThreadIdRef.current === threadForAppend.id) {
+          setSendError({
+            text: response.error,
+            missingEndpoint: response.missingEndpoint,
+            errorKind: response.errorKind,
+          });
+          window.setTimeout(() => {
+            streamEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+          }, 40);
+        }
+        return;
+      }
+
+      if (deletedThreadIdsRef.current.has(threadForAppend.id)) {
+        return;
+      }
+
+      const assistantMsg: AssistantMessage = {
+        id: makeAssistantId('msg'),
+        role: 'assistant',
+        text: response.reply,
+        createdAt: Date.now(),
+        modelUsed: response.modelUsed,
+      };
+
+      const completedThread: AssistantThread = {
+        ...threadForAppend,
+        updatedAt: assistantMsg.createdAt,
+        messages: [...threadForAppend.messages, assistantMsg],
+      };
+
+      if (activeThreadIdRef.current === completedThread.id) {
+        setActiveThread(completedThread);
+      }
+      try {
+        await saveAssistantThread(completedThread);
+        await refreshThreads();
+      } catch {
+        // Ignore IDB errors
+      }
+
+      if (activeThreadIdRef.current === completedThread.id) {
+        window.setTimeout(() => {
+          streamEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        }, 40);
+      }
+    },
+    [profile, tastePreview, manifest, refreshThreads],
+  );
 
   const handleSend = useCallback(async () => {
     const trimmed = input.trim();
     if (!trimmed || sending) return;
 
+    userInteractedRef.current = true;
     setSendError(null);
     setProofreadStatus(null);
     const now = Date.now();
@@ -569,7 +814,6 @@ export function AssistantView({
 
     setActiveThread(updatedThreadWithUser);
     setInput('');
-    setSending(true);
 
     try {
       await saveAssistantThread(updatedThreadWithUser);
@@ -582,50 +826,18 @@ export function AssistantView({
       streamEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }, 30);
 
-    const response = await sendAssistantMessage({
-      message: trimmed,
-      history: priorMessages.map((m) => ({ role: m.role, text: m.text })),
-      userProfile: profile,
-      poemContext: activeThread.poemContext,
-      tasteSummary: profile.shareTasteWithAi ? tastePreview : undefined,
-      manifest,
-    });
+    await dispatchAssistantTurn(trimmed, priorMessages, updatedThreadWithUser);
+  }, [input, sending, activeThread, refreshThreads, dispatchAssistantTurn]);
 
-    setSending(false);
-
-    if (!response.ok) {
-      setSendError({
-        text: response.error,
-      });
-      return;
-    }
-
-    const assistantMsg: AssistantMessage = {
-      id: makeAssistantId('msg'),
-      role: 'assistant',
-      text: response.reply,
-      createdAt: Date.now(),
-      modelUsed: response.modelUsed,
-    };
-
-    const completedThread: AssistantThread = {
-      ...updatedThreadWithUser,
-      updatedAt: assistantMsg.createdAt,
-      messages: [...updatedThreadWithUser.messages, assistantMsg],
-    };
-
-    setActiveThread(completedThread);
-    try {
-      await saveAssistantThread(completedThread);
-      await refreshThreads();
-    } catch {
-      // Ignore IDB errors
-    }
-
-    window.setTimeout(() => {
-      streamEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-    }, 40);
-  }, [input, sending, activeThread, profile, tastePreview, manifest, refreshThreads]);
+  const handleRetryLastSend = useCallback(async () => {
+    if (sending || activeThread.messages.length === 0) return;
+    const lastIdx = activeThread.messages.length - 1;
+    const lastMsg = activeThread.messages[lastIdx];
+    if (lastMsg.role !== 'user') return;
+    setSendError(null);
+    const priorMessages = activeThread.messages.slice(0, lastIdx);
+    await dispatchAssistantTurn(lastMsg.text, priorMessages, activeThread);
+  }, [sending, activeThread, dispatchAssistantTurn]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -723,14 +935,15 @@ export function AssistantView({
 
       {/* Main Conversational Workspace */}
       <div className="assistant-workspace">
-        {/* Graceful Notice if GAS URL is Missing in Build */}
+        {/* Graceful Notice when fixed GAS endpoint is not configured in this build */}
         {!gasConfigured && (
           <section className="assistant-setup-notice" role="status">
             <div className="assistant-setup-copy">
-              <h2 className="assistant-setup-title">سرویس گفت‌وگو با دستیار هوشمند در دسترس نیست</h2>
+              <h2 className="assistant-setup-title">سرور هوشمند در این نسخه پیکربندی نشده است</h2>
               <p className="assistant-setup-desc">
-                نشانی سرور پشتیبان در این نسخه پیکربندی نشده است؛ با این حال می‌توانید نمایهٔ شخصی و
-                تاریخچهٔ گفت‌وگوهای پیشین خود را مدیریت کنید.
+                اتصال به سرور Google Apps Script به‌صورت ثابت در کد برنامه انجام می‌شود و در این
+                نسخه هنوز نشانی سرور ثبت نشده است؛ با این حال می‌توانید از «بررسی نگارشی» آفلاین،
+                نمایهٔ شخصی و تاریخچهٔ گفت‌وگوهای پیشین استفاده کنید.
               </p>
             </div>
           </section>
@@ -870,15 +1083,32 @@ export function AssistantView({
 
           {sendError && (
             <div className="assistant-error-banner" role="alert">
-              <span>{sendError.text}</span>
+              <span className="assistant-error-text">{sendError.text}</span>
+              {!sendError.missingEndpoint &&
+                activeThread.messages[activeThread.messages.length - 1]?.role === 'user' && (
+                  <div className="assistant-error-actions">
+                    <button
+                      type="button"
+                      className="editorial-btn assistant-btn-compact"
+                      disabled={sending}
+                      onClick={handleRetryLastSend}
+                    >
+                      <RotateCcw size={13} />
+                      <span>تلاش دوباره</span>
+                    </button>
+                  </div>
+                )}
             </div>
           )}
 
-          <div ref={streamEndRef} />
+          <div ref={streamEndRef} className="assistant-stream-end" />
         </section>
 
         {/* Bottom Docked Starter Chips + Free-Form Input Composer */}
-        <footer className="assistant-composer">
+        <footer
+          className="assistant-composer"
+          data-has-messages={activeThread.messages.length > 0}
+        >
           {activeThread.messages.length === 0 && (
             <div className="assistant-starters" aria-label="پیشنهادهای آغاز گفت‌وگو (قابل ویرایش)">
               {starterChips.map((chip) => (

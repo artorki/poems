@@ -299,14 +299,20 @@ export function recordFeedFeedback(
     if (item.poetSlug && !profile.dislikedPoets.includes(item.poetSlug)) {
       profile.dislikedPoets.push(item.poetSlug);
     }
+    applySignalWeights(profile, item, -3.5);
     if (Array.isArray(item.themes)) {
+      const pinnedSet = new Set(profile.pinnedThemes);
       for (const theme of item.themes) {
-        if (theme && !profile.dislikedThemes.includes(theme)) {
+        if (
+          theme &&
+          !pinnedSet.has(theme) &&
+          (profile.themes[theme] ?? 0) <= -5 &&
+          !profile.dislikedThemes.includes(theme)
+        ) {
           profile.dislikedThemes.push(theme);
         }
       }
     }
-    applySignalWeights(profile, item, -3.5);
   }
 
   profile.signalCount += 1;

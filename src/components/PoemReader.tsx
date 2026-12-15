@@ -22,7 +22,12 @@ import {
   makeKashkoolId,
   saveKashkoolEntry,
 } from '../services/kashkoolDb';
-import { analyzeCouplet, lookupWordMeaning } from '../services/linguisticService';
+import {
+  analyzeCouplet,
+  analyzePoemMeaning,
+  getGasEndpoint,
+  lookupWordMeaningDetailed,
+} from '../services/linguisticService';
 import { recordReadSignal, recordStrongSignal } from '../services/readingTasteService';
 import type {
   BookMeta,
@@ -32,7 +37,13 @@ import type {
   ReaderSettings,
   ShareCardSubject,
 } from '../types/corpus';
-import { isProseLikeHemistich, tokenizeHemistichWithRhyme, toPersianDigits } from '../utils/persian';
+import {
+  cleanClickedPersianWord,
+  includesPersianLoose,
+  isProseLikeHemistich,
+  tokenizeHemistichWithRhyme,
+  toPersianDigits,
+} from '../utils/persian';
 import { proofreadPersianOrthography } from '../utils/persianProofread';
 import { MarginaliaPanel, type MarginaliaState } from './MarginaliaPanel';
 import { ContributionModal, type ContributionModalContext } from './ContributionModal';
@@ -278,6 +289,135 @@ export function PoemReader({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [nextPoem, prevPoem, goToPoem, onToggleZen, goRandom, contribContext]);
 
+  const runWordLookup = async (
+    cleanedWord: string,
+    coupletIndex: number,
+    m1: string,
+    m2: string,
+    options?: { skipLocal?: boolean; forceRefresh?: boolean },
+  ) => {
+    const reqId = ++wordReqIdRef.current;
+    analysisReqIdRef.current += 1;
+    const context = m1 ? (m2 ? `${m1} / ${m2}` : m1) : '';
+
+    if (options?.skipLocal) {
+      setMarginalia((prev) =>
+        prev.kind === 'word' && prev.word === cleanedWord
+          ? { ...prev, aiLoading: true, error: undefined, errorKind: undefined }
+          : {
+              kind: 'word',
+              word: cleanedWord,
+              coupletIndex,
+              m1,
+              m2,
+              loading: true,
+              aiLoading: true,
+              entry: null,
+            },
+      );
+    } else {
+      setMarginalia({
+        kind: 'word',
+        word: cleanedWord,
+        coupletIndex,
+        m1,
+        m2,
+        loading: true,
+        entry: null,
+      });
+    }
+
+    try {
+      let res = await lookupWordMeaningDetailed(
+        cleanedWord,
+        context,
+        Boolean(options?.skipLocal),
+        options,
+      );
+      if (wordReqIdRef.current !== reqId) return;
+
+      if (!options?.skipLocal && !res.entry && res.gasConfigured) {
+        setMarginalia({
+          kind: 'word',
+          word: cleanedWord,
+          coupletIndex,
+          m1,
+          m2,
+          loading: false,
+          aiLoading: true,
+          entry: null,
+          localGlossaryUnavailable: res.localGlossaryUnavailable,
+        });
+
+        res = await lookupWordMeaningDetailed(cleanedWord, context, true, {
+          ...options,
+          skipLocal: true,
+        });
+        if (wordReqIdRef.current !== reqId) return;
+      }
+
+      setMarginalia((prev) => {
+        const keepLocalOnAiError =
+          options?.skipLocal && !res.entry && prev.kind === 'word' ? prev.entry : null;
+        return {
+          kind: 'word',
+          word: cleanedWord,
+          coupletIndex,
+          m1,
+          m2,
+          loading: false,
+          aiLoading: false,
+          entry: res.entry ?? keepLocalOnAiError,
+          localGlossaryUnavailable: res.localGlossaryUnavailable,
+          error: res.error,
+          errorKind: res.errorKind,
+        };
+      });
+    } catch {
+      if (wordReqIdRef.current !== reqId) return;
+      setMarginalia((prev) => {
+        const keepLocalOnAiError =
+          options?.skipLocal && prev.kind === 'word' ? prev.entry : null;
+        return {
+          kind: 'word',
+          word: cleanedWord,
+          coupletIndex,
+          m1,
+          m2,
+          loading: false,
+          aiLoading: false,
+          entry: keepLocalOnAiError,
+          error: 'در جستجوی معنی واژه خطایی رخ داد. لطفاً دوباره تلاش کنید.',
+          errorKind: 'network',
+        };
+      });
+    }
+  };
+
+  const findWordContextInPoem = (
+    word: string,
+    preferredIdx?: number,
+    preferredM1?: string,
+    preferredM2?: string,
+  ): { coupletIndex: number; m1: string; m2: string } => {
+    if (
+      preferredM1 &&
+      preferredIdx !== undefined &&
+      preferredIdx >= 0 &&
+      includesPersianLoose(`${preferredM1} ${preferredM2 ?? ''}`, word)
+    ) {
+      return { coupletIndex: preferredIdx, m1: preferredM1, m2: preferredM2 ?? '' };
+    }
+    const foundIdx = displayedCouplets.findIndex(([c1, c2]) =>
+      includesPersianLoose(`${c1} ${c2}`, word),
+    );
+    if (foundIdx >= 0) {
+      const [c1, c2] = displayedCouplets[foundIdx];
+      return { coupletIndex: foundIdx, m1: c1, m2: c2 };
+    }
+    return { coupletIndex: 0, m1: '', m2: '' };
+  };
+
   const handleWordClick = async (
     e: React.MouseEvent,
     word: string,
@@ -287,67 +427,191 @@ export function PoemReader({
     m2: string,
   ) => {
     e.stopPropagation();
-    const cleaned = word.replace(/[.,،؛:؟!«»"'()[\]{}\-—–…]/g, '').trim();
+    const cleaned = cleanClickedPersianWord(word);
     if (!cleaned) return;
-    const reqId = ++wordReqIdRef.current;
-    analysisReqIdRef.current += 1;
     setActiveWordKey(wordKey);
-    setMarginalia({
-      kind: 'word',
-      word: cleaned,
-      coupletIndex,
-      loading: true,
-      entry: null,
-    });
-    const entry = await lookupWordMeaning(cleaned, `${m1} / ${m2}`, true);
-    if (wordReqIdRef.current !== reqId) return;
-    setMarginalia({
-      kind: 'word',
-      word: cleaned,
-      coupletIndex,
-      loading: false,
-      entry,
-    });
+    await runWordLookup(cleaned, coupletIndex, m1, m2);
   };
 
   const openCoupletAnalysis = async (
     idx: number,
     m1: string,
     m2: string,
-    useGas: boolean,
+    forceAi = false,
   ) => {
     if (!activePoem) return;
     const reqId = ++analysisReqIdRef.current;
     wordReqIdRef.current += 1;
     setActiveWordKey(null);
+    const shouldRunAi = forceAi || Boolean(getGasEndpoint());
+
     setMarginalia({
       kind: 'couplet',
       coupletIndex: idx,
       m1,
       m2,
       loading: true,
+      aiLoading: shouldRunAi,
       analysis: null,
     });
-    const analysis = await analyzeCouplet({
-      poemId: activePoem.id,
-      coupletIndex: idx,
-      poetName: poet.name,
-      m1,
-      m2,
-      meterHint: activePoem.meter_hint,
-      themes: activePoem.themes,
-      radif: activePoem.radif,
-      useGas,
-    });
+
+    let baseline;
+    try {
+      baseline = await analyzeCouplet({
+        poemId: activePoem.id,
+        coupletIndex: idx,
+        poetName: poet.name,
+        form: activePoem.form,
+        m1,
+        m2,
+        meterHint: activePoem.meter_hint,
+        themes: activePoem.themes,
+        radif: activePoem.radif,
+        useGas: false,
+      });
+    } catch {
+      return;
+    }
+
     if (analysisReqIdRef.current !== reqId) return;
+
     setMarginalia({
       kind: 'couplet',
       coupletIndex: idx,
       m1,
       m2,
       loading: false,
-      analysis,
+      aiLoading: shouldRunAi,
+      analysis: baseline,
     });
+
+    if (!shouldRunAi) return;
+
+    try {
+      const aiAnalysis = await analyzeCouplet({
+        poemId: activePoem.id,
+        coupletIndex: idx,
+        poetName: poet.name,
+        form: activePoem.form,
+        m1,
+        m2,
+        meterHint: activePoem.meter_hint,
+        themes: activePoem.themes,
+        radif: activePoem.radif,
+        useGas: true,
+        forceRefresh: forceAi,
+      });
+      if (analysisReqIdRef.current !== reqId) return;
+      setMarginalia({
+        kind: 'couplet',
+        coupletIndex: idx,
+        m1,
+        m2,
+        loading: false,
+        aiLoading: false,
+        analysis: aiAnalysis,
+      });
+    } catch {
+      if (analysisReqIdRef.current !== reqId) return;
+      setMarginalia({
+        kind: 'couplet',
+        coupletIndex: idx,
+        m1,
+        m2,
+        loading: false,
+        aiLoading: false,
+        analysis: {
+          ...baseline,
+          aiError: 'در دریافت شرح هوشمند بیت خطایی رخ داد. لطفاً دوباره تلاش کنید.',
+          aiErrorKind: 'network',
+        },
+      });
+    }
+  };
+
+  const openPoemMeaning = async (forceAi = false) => {
+    if (!activePoem) return;
+    const reqId = ++analysisReqIdRef.current;
+    wordReqIdRef.current += 1;
+    setActiveWordKey(null);
+    const shouldRunAi = forceAi || Boolean(getGasEndpoint());
+
+    setMarginalia({
+      kind: 'poem',
+      poemTitle: activePoem.title,
+      loading: true,
+      aiLoading: shouldRunAi,
+      poemMeaning: null,
+    });
+
+    let baseline;
+    try {
+      baseline = await analyzePoemMeaning({
+        poemId: activePoem.id,
+        poetName: poet.name,
+        bookTitle: activeBook?.title ?? '',
+        poemTitle: activePoem.title,
+        form: activePoem.form,
+        couplets: displayedCouplets,
+        meterHint: activePoem.meter_hint,
+        themes: activePoem.themes,
+        radif: activePoem.radif,
+        qafieh: activePoem.qafieh,
+        useGas: false,
+      });
+    } catch {
+      return;
+    }
+
+    if (analysisReqIdRef.current !== reqId) return;
+
+    setMarginalia({
+      kind: 'poem',
+      poemTitle: activePoem.title,
+      loading: false,
+      aiLoading: shouldRunAi,
+      poemMeaning: baseline,
+    });
+
+    if (!shouldRunAi) return;
+
+    try {
+      const aiMeaning = await analyzePoemMeaning({
+        poemId: activePoem.id,
+        poetName: poet.name,
+        bookTitle: activeBook?.title ?? '',
+        poemTitle: activePoem.title,
+        form: activePoem.form,
+        couplets: displayedCouplets,
+        meterHint: activePoem.meter_hint,
+        themes: activePoem.themes,
+        radif: activePoem.radif,
+        qafieh: activePoem.qafieh,
+        useGas: true,
+        forceRefresh: forceAi,
+      });
+      if (analysisReqIdRef.current !== reqId) return;
+      setMarginalia({
+        kind: 'poem',
+        poemTitle: activePoem.title,
+        loading: false,
+        aiLoading: false,
+        poemMeaning: aiMeaning,
+      });
+    } catch {
+      if (analysisReqIdRef.current !== reqId) return;
+      setMarginalia({
+        kind: 'poem',
+        poemTitle: activePoem.title,
+        loading: false,
+        aiLoading: false,
+        poemMeaning: {
+          ...baseline,
+          aiError: 'در دریافت معنی و شرح هوشمند شعر خطایی رخ داد. لطفاً دوباره تلاش کنید.',
+          aiErrorKind: 'network',
+        },
+      });
+    }
   };
 
   const handleCopyCouplet = async (idx: number, m1: string, m2: string) => {
@@ -518,14 +782,19 @@ export function PoemReader({
             ? ' qafieh-highlight'
             : '';
 
+      const cleanedTok = cleanClickedPersianWord(tok.word);
       return (
         <span key={key}>
-          <span
-            className={`tappable-word${roleClass}${isActiveWord ? ' word-active' : ''}`}
-            onClick={(e) => handleWordClick(e, tok.word, key, coupletIdx, m1, m2)}
-          >
-            {tok.word}
-          </span>
+          {cleanedTok ? (
+            <span
+              className={`tappable-word${roleClass}${isActiveWord ? ' word-active' : ''}`}
+              onClick={(e) => handleWordClick(e, tok.word, key, coupletIdx, m1, m2)}
+            >
+              {tok.word}
+            </span>
+          ) : (
+            <span className={roleClass.trim() || undefined}>{tok.word}</span>
+          )}
           {wIdx < tokens.length - 1 ? ' ' : ''}
         </span>
       );
@@ -688,6 +957,17 @@ export function PoemReader({
                   >
                     {orthographicPolish ? 'لغو ویرایش نگارشی' : 'ویرایش نگارشی نمایشی'}
                   </button>
+
+                  <span className="meta-sep">·</span>
+                  <button
+                    type="button"
+                    className="meta-action-link"
+                    data-active={marginalia.kind === 'poem'}
+                    aria-pressed={marginalia.kind === 'poem'}
+                    onClick={() => openPoemMeaning(false)}
+                  >
+                    معنی و شرح شعر
+                  </button>
                 </div>
               </header>
 
@@ -723,6 +1003,15 @@ export function PoemReader({
 
                         {isSelected && (
                           <div className="couplet-inline-bar" role="toolbar" aria-label="ابزار سطر">
+                            <button
+                              type="button"
+                              className="editorial-btn"
+                              onClick={() => openCoupletAnalysis(idx, m1, m2)}
+                            >
+                              <BookMarked size={13} />
+                              <span>شرح و معنی</span>
+                            </button>
+
                             <button
                               type="button"
                               className="editorial-btn"
@@ -831,7 +1120,7 @@ export function PoemReader({
                             <button
                               type="button"
                               className="editorial-btn"
-                              onClick={() => openCoupletAnalysis(idx, m1, m2, false)}
+                              onClick={() => openCoupletAnalysis(idx, m1, m2)}
                             >
                               <BookMarked size={13} />
                               <span>عروض و شرح</span>
@@ -903,6 +1192,7 @@ export function PoemReader({
                   className="nav-poem-btn nav-poem-next"
                   disabled={!prevPoem}
                   onClick={() => prevPoem && goToPoem(prevPoem)}
+                  title={prevPoem ? prevPoem.title : undefined}
                 >
                   <ArrowRight size={15} />
                   <span className="nav-poem-label">
@@ -922,6 +1212,7 @@ export function PoemReader({
                   className="nav-poem-btn nav-poem-prev"
                   disabled={!nextPoem}
                   onClick={() => nextPoem && goToPoem(nextPoem)}
+                  title={nextPoem ? nextPoem.title : undefined}
                 >
                   <span className="nav-poem-label">
                     {nextPoem ? nextPoem.title : 'پایان کتاب'}
@@ -930,16 +1221,26 @@ export function PoemReader({
                 </button>
               </nav>
 
-              {onAskAssistant && !settings.zenMode && (
-                <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.5rem' }}>
+              {!settings.zenMode && (
+                <div style={{ display: 'flex', justifyContent: 'center', gap: '0.6rem', flexWrap: 'wrap', marginTop: '1.5rem' }}>
                   <button
                     type="button"
                     className="editorial-btn"
-                    onClick={() => handleAskAssistant()}
+                    onClick={() => openPoemMeaning(false)}
                   >
-                    <MessageCircle size={14} />
-                    <span>گفت‌وگو با دستیار</span>
+                    <BookMarked size={14} />
+                    <span>معنی و شرح شعر</span>
                   </button>
+                  {onAskAssistant && (
+                    <button
+                      type="button"
+                      className="editorial-btn"
+                      onClick={() => handleAskAssistant()}
+                    >
+                      <MessageCircle size={14} />
+                      <span>گفت‌وگو با دستیار</span>
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -983,6 +1284,58 @@ export function PoemReader({
               setMarginalia({ kind: 'closed' });
               setActiveWordKey(null);
             }}
+            onRetryWord={
+              marginalia.kind === 'word'
+                ? () =>
+                    runWordLookup(
+                      marginalia.word,
+                      marginalia.coupletIndex,
+                      marginalia.m1,
+                      marginalia.m2,
+                      { forceRefresh: true },
+                    )
+                : undefined
+            }
+            onRequestAiWord={
+              marginalia.kind === 'word'
+                ? () =>
+                    runWordLookup(
+                      marginalia.word,
+                      marginalia.coupletIndex,
+                      marginalia.m1,
+                      marginalia.m2,
+                      { skipLocal: true, forceRefresh: true },
+                    )
+                : undefined
+            }
+            onSearchWord={
+              marginalia.kind === 'word'
+                ? (searchedWord) => {
+                    setActiveWordKey(null);
+                    const ctx = findWordContextInPoem(
+                      searchedWord,
+                      marginalia.coupletIndex,
+                      marginalia.m1,
+                      marginalia.m2,
+                    );
+                    void runWordLookup(searchedWord, ctx.coupletIndex, ctx.m1, ctx.m2);
+                  }
+                : undefined
+            }
+            onSelectWord={(selectedWord) => {
+              setActiveWordKey(null);
+              const preferredIdx =
+                marginalia.kind === 'couplet' ? marginalia.coupletIndex : undefined;
+              const preferredM1 = marginalia.kind === 'couplet' ? marginalia.m1 : undefined;
+              const preferredM2 = marginalia.kind === 'couplet' ? marginalia.m2 : undefined;
+              const ctx = findWordContextInPoem(
+                selectedWord,
+                preferredIdx,
+                preferredM1,
+                preferredM2,
+              );
+              void runWordLookup(selectedWord, ctx.coupletIndex, ctx.m1, ctx.m2);
+            }}
             onRequestAiCouplet={
               marginalia.kind === 'couplet'
                 ? () =>
@@ -993,6 +1346,9 @@ export function PoemReader({
                       true,
                     )
                 : undefined
+            }
+            onRequestAiPoem={
+              marginalia.kind === 'poem' ? () => openPoemMeaning(true) : undefined
             }
             onSuggestCorrection={(p) =>
               setContribContext({

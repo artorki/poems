@@ -330,8 +330,8 @@ function normalizeLinePunctuationSpacing(line: string): string {
   if (/[\u0621-\u06cc\u067e\u0686\u0698\u06af\u06a9]/.test(out)) {
     out = out
       .replace(/(?<![A-Za-z0-9]),(?![A-Za-z0-9])/g, '،')
-      .replace(/(?<![A-Za-z]);(?![A-Za-z])/g, '؛')
-      .replace(/(?<![A-Za-z])\?(?![A-Za-z])/g, '؟');
+      .replace(/(?<![A-Za-z0-9]);(?![A-Za-z0-9])/g, '؛')
+      .replace(/(?<![A-Za-z0-9])\?(?![A-Za-z0-9])/g, '؟');
   }
 
   // Standardize 3-dot ellipsis to single ellipsis character (preserving longer lacunae like .....)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Menu, Moon, Search, SlidersHorizontal, Sun, X } from 'lucide-react';
 import { AssistantView } from './components/AssistantView';
 import { BookPoemsView } from './components/BookPoemsView';
@@ -16,6 +16,7 @@ import { PoetBooksView } from './components/PoetBooksView';
 import { PoetsDirectoryView } from './components/PoetsDirectoryView';
 import { SearchStudio } from './components/SearchStudio';
 import { ShareCardModal } from './components/ShareCardModal';
+import { SupplementaryResourcesView } from './components/SupplementaryResourcesView';
 import { TypographyDrawer } from './components/TypographyDrawer';
 import { useHashRouter } from './hooks/useHashRouter';
 import { useReaderSettings } from './hooks/useReaderSettings';
@@ -56,6 +57,14 @@ export function App() {
   const [shareSubject, setShareSubject] = useState<ShareCardSubject | null>(null);
   const [assistantContext, setAssistantContext] = useState<AssistantPoemContext | null>(null);
   const [assistantLaunchKey, setAssistantLaunchKey] = useState(0);
+  const prevRouteViewRef = useRef(route.view);
+
+  useEffect(() => {
+    if (prevRouteViewRef.current === 'assistant' && route.view !== 'assistant') {
+      setAssistantContext(null);
+    }
+    prevRouteViewRef.current = route.view;
+  }, [route.view]);
 
   const fetchManifest = useCallback(() => {
     setLoading(true);
@@ -225,7 +234,10 @@ export function App() {
                 type="button"
                 className="nav-tab-btn"
                 data-active={route.view === 'assistant'}
-                onClick={() => navigateSection('assistant')}
+                onClick={() => {
+                  setAssistantContext(null);
+                  navigateSection('assistant');
+                }}
               >
                 دستیار شخصی
               </button>
@@ -276,6 +288,14 @@ export function App() {
                 onClick={() => navigateSection('discover')}
               >
                 اطلس و اتفاقی
+              </button>
+              <button
+                type="button"
+                className="nav-tab-btn"
+                data-active={route.view === 'resources'}
+                onClick={() => navigateSection('resources')}
+              >
+                نسخ خطی و موسیقی‌ها
               </button>
               <button
                 type="button"
@@ -342,6 +362,12 @@ export function App() {
           initialContext={assistantContext}
           contextLaunchKey={assistantLaunchKey}
           onDismissContext={() => setAssistantContext(null)}
+          onOpenPoem={navigateToPoem}
+        />
+      ) : route.view === 'resources' ? (
+        <SupplementaryResourcesView
+          manifest={manifest}
+          onNavigateHome={navigateHome}
           onOpenPoem={navigateToPoem}
         />
       ) : route.view === 'guide' ? (
@@ -461,6 +487,7 @@ export function App() {
                   className="menu-nav-item"
                   data-active={route.view === 'assistant'}
                   onClick={() => {
+                    setAssistantContext(null);
                     navigateSection('assistant');
                     setMenuOpen(false);
                   }}
@@ -536,6 +563,17 @@ export function App() {
                 <button
                   type="button"
                   className="menu-nav-item"
+                  data-active={route.view === 'resources'}
+                  onClick={() => {
+                    navigateSection('resources');
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span>نسخ خطی و موسیقی‌ها</span>
+                </button>
+                <button
+                  type="button"
+                  className="menu-nav-item mobile-only-nav-item"
                   data-active={route.view === 'guide'}
                   onClick={() => {
                     navigateSection('guide');
