@@ -1,75 +1,345 @@
-# ایوان — Persian Poetry Web Application
+<div align="center">
 
-An offline-first, museum-grade editorial web application for classical and contemporary Persian poetry built with **Vite + React + TypeScript**, pre-sharded static JSON corpora, self-hosted local Persian fonts (`Pelak`), and an optional serverless **Google Apps Script (GAS)** linguistic intelligence proxy.
+<img src="./public/favicon.svg" alt="نشان ایوان" width="88" height="88" />
+
+# ایوان — Iwan
+
+**تالار مطالعه، جست‌وجو و پژوهش در میراث ۲۸۰ سخنور در ادبیات فارسی**
+
+*یک وب‌اپلیکیشن ویراسته، آفلاین‌محور (Offline-First) و نصب‌پذیر (PWA) با الهام از کاغذ آهارمهره، برای خوانش دقیق، تقطیع عروضی، مشاعره و کاوش در بیش از ۱٫۶ میلیون بیت شعر و نثر فارسی*
+
+<p>
+  <img src="https://img.shields.io/badge/Poets-280-2e4e43?style=flat-square" alt="280 Poets" />
+  <img src="https://img.shields.io/badge/Poems-142%2C534-2e4e43?style=flat-square" alt="142,534 Poems" />
+  <img src="https://img.shields.io/badge/Couplets-1%2C621%2C701-732229?style=flat-square" alt="1,621,701 Couplets" />
+  <img src="https://img.shields.io/badge/React-18-1e1b18?style=flat-square&logo=react&logoColor=61dafb" alt="React 18" />
+  <img src="https://img.shields.io/badge/TypeScript-5.6-1e1b18?style=flat-square&logo=typescript&logoColor=3178c6" alt="TypeScript 5.6" />
+  <img src="https://img.shields.io/badge/Vite-5.4-1e1b18?style=flat-square&logo=vite&logoColor=ffd62e" alt="Vite 5.4" />
+  <img src="https://img.shields.io/badge/PWA-Offline%20First-2e4e43?style=flat-square" alt="Offline-First PWA" />
+</p>
+
+<p>
+  <a href="#intro">معرفی</a> ·
+  <a href="#stats">آمار گنجینه</a> ·
+  <a href="#features">امکانات</a> ·
+  <a href="#design">هویت بصری</a> ·
+  <a href="#architecture">معماری فنی</a> ·
+  <a href="#quickstart">راه‌اندازی</a> ·
+  <a href="#etl">خط لولهٔ داده</a> ·
+  <a href="#deploy">سرور و استقرار</a>
+</p>
+
+</div>
 
 ---
 
-## Core Architecture
+<div dir="rtl">
 
-* **Zero External CDN Reliance:** All fonts (`./public/fonts/Pelak-*.woff2`) and corpus data (`./public/data/`) are self-hosted so PWA offline mode and high-DPI HTML5 Canvas share cards work with zero CORS issues.
-* **3-Color Editorial DNA:** Paper surface (`#d9d2c2`), structural jade (`#2e4e43`), and lacquer ruby (`#732229`), plus an inverted obsidian-cypress Night Reading Mode (`#141d19`).
-* **Static Sharded Corpus (`./public/data/`):** 47 poets · 59,688 poems · 734,172 couplets partitioned into <400 KB UTF-8 JSON shards with precomputed Mosha'ereh letter indexes (`moshaereh/{letter}.json`), 8-theme classification (`themes.json`), classical poetic glossary (`glossary_core.json`), and global/per-poet search shards (`search/`).
-* **Literary Studios & Reader:**
-  * **Critical Edition Reader:** Desktop 3-column classical couplets (`1fr 3rem 1fr`) with marginal Persian numbers (`۱، ۲، ۳...`), mobile stepped couplet layout, Zen Reading Mode (`Z`), Qafieh (`#2e4e43`) & Radif (`#732229`) highlighter, and **Interactive Marginalia** (tap any word for meaning; open visual syllable/arkan scansion & verse commentary).
-  * **Multi-Faceted Search Studio (`#/search`):** Web Worker search across poets, books, forms, meters, themes, exact phrases, same-couplet/same-poem co-occurrence, and rhyme/radif.
-  * **Mosha'ereh Studio (`#/moshaereh`):** 32-letter Persian matrix (start, end, or both), silent-`ه` phonetic toggle, and live Practice Mode.
-  * **Fal-e Hafez (`#/fal`):** Ritualistic Hold-to-Open Seal (`مهر تفأل`), highlighted Shahed couplet, and expandable interpretation.
-  * **Personal Kashkool (`#/kashkool`) & Share Card Studio:** `IndexedDB` personal anthology with tags, notes, JSON backup import/export, and HTML5 Canvas PNG generator (9:16 Story, 1:1 Square, 16:9 Wallpaper).
+<a id="intro"></a>
+
+## معرفی و فلسفهٔ طراحی
+
+**ایوان** برای آن ساخته شده است که مطالعهٔ ادبیات فارسی در وب، آرامش و دقت یک نسخهٔ ویراستهٔ کاغذی را در کنار سرعت و توان یک ابزار پژوهشی مدرن داشته باشد.
+
+- **بدون اتکا به CDN خارجی:** تمامی قلم‌های فارسی (`Vazirmatn` و `Samim`)، شاردهای دادهٔ متنی و تصاویر نسخه‌های خطی به‌صورت محلی میزبانی می‌شوند تا برنامه به‌طور کامل در حالت **PWA آفلاین** کار کند و خروجی تصویر کارت‌ساز HTML5 Canvas بدون خطای CORS تولید شود.
+- **آفلاین کامل در امکانات پایه + هوش مصنوعی اختیاری:** مطالعه، جست‌وجوی پیشرفته، جریان «برای شما»، تقطیع عروضی پایه، واژه‌نامهٔ هسته، تفأل، مشاعره، اطلس موضوعی، کشکول و کارت‌ساز همگی **۱۰۰٪ در مرورگر و بدون سرور** اجرا می‌شوند. در صورت اتصال بک‌اند اختیاری **Google Apps Script (GAS)**، تحلیل بافتی واژگان، شرح عمیق ابیات، تعبیر تفصیلی فال، دستیار شخصی ادب پارسی و بررسی مشارکت‌ها نیز فعال می‌شود.
+- **حریم خصوصی در سمت کاربر:** کشکول، تاریخچهٔ گفت‌وگوهای دستیار، تنظیمات صفحه‌آرایی، قلم سفارشی و ذائقهٔ مطالعه به‌صورت محلی در `IndexedDB` و مرورگر کاربر نگهداری می‌شوند.
 
 ---
 
-## Quick Start (Local Development)
+<a id="stats"></a>
 
-### Prerequisites
-* **Node.js** 18+ (20 recommended)
-* **Python** 3.10+ (only required when rebuilding the corpus from `.epub` files)
+## گنجینه در یک نگاه
 
-### 1. Install & Run Frontend
+داده‌های استاتیک `./public/data/` از خط لولهٔ بازپردازش و تقطیع عروضی تولید شده‌اند و مستقیماً توسط مرورگر و Web Workerها بارگذاری می‌شوند:
+
+| شاخص گنجینه | مقدار | توضیحات |
+| :--- | :---: | :--- |
+| **سخنوران** | **۲۸۰** | از سدهٔ چهارم هجری تا شاعران معاصر، شعر نو و سپید |
+| **آثار ادبی** | **۱۴۲٬۵۳۴** | غزل (`۷۳٬۲۴۰`) · رباعی (`۲۹٬۳۵۶`) · قطعه (`۱۳٬۹۹۸`) · مثنوی (`۱۰٬۲۴۵`) · قصیده (`۷٬۲۳۶`) · نثر (`۶٬۸۱۲`) · شعر نو (`۱٬۶۴۷`) |
+| **ابیات و سطرها** | **۱٬۶۲۱٬۷۰۱** | نمای دوستونی برای شعر کلاسیک و پیوسته برای شعر نو و نثر |
+| **برچسب وزن عروضی** | **۱۳۳٬۵۶۱** | شناسایی خودکار بحور کلاسیک با موتور عروضی (`prosody_engine.py`) |
+| **تشخیص ردیف** | **۷۲٬۴۲۹** | تفکیک دقیق قافیه و ردیف در ساختار آثار |
+| **نسخه‌های خطی** | **۴٬۹۰۲** برگ | پیوندخورده به **۳٬۵۱۲** اثر با بزرگ‌نمایی دقیق و مشخصات کتابخانه |
+| **تصنیف‌ها و موسیقی** | **۳٬۸۰۴** اجرا | پیوندخورده به **۱٬۵۲۵** اثر با نام خواننده، آلبوم، سال و پیوند شنیدن |
+| **نمایه‌های ساختاریافته** | **۳۲** حرف · **۸** موضوع | نمایهٔ کامل مشاعره (`الف` تا `ی`) و اطلس هشت‌گانهٔ موضوعی |
+
+---
+
+<a id="features"></a>
+
+## امکانات و بخش‌های کلیدی
+
+### ۱. تالار مطالعهٔ ویراسته و حاشیه‌نویسی تعاملی (`#/poet/...` · `#/poem/...`)
+
+- **چیدمان متناسب با قالب:** نمایش دوستونی (`1fr 3rem 1fr`) با شماره‌گذاری حاشیه‌ای ابیات (`۱، ۲، ۳...`) و نشانهٔ میانی مصرع‌ها (`❖`) در دسکتاپ، نمای پلکانی در موبایل و نمای پیوسته برای شعر نو و نثر.
+- **حالت خلوت (`Z` / `ظ`) و شب‌خوانی:** حذف حواس‌پرتی‌های بصری در حالت خلوت و تغییر آنی میان زمینهٔ «کاغذ آهارمهره» و «شب‌خوانی».
+- **تفکیک رنگی قافیه و ردیف:** رنگ‌آمیزی متمایز قافیه (`#2e4e43`) و ردیف (`#732229`) در سراسر غزل یا قصیده برای خوانش و آموزش کلاسی.
+- **ویرایش نگارشی نمایشی:** اصلاح رسم‌الخط (`ي/ك`، نیم‌فاصله و علائم) تنها در لایهٔ نمایش، بدون دست‌کاری متن اصلی اثر.
+- **پنل حاشیه (Marginalia):**
+  - کلیک روی هر واژه یا جست‌وجوی مستقیم در فرهنگ واژگان برای نمایش معنی لغوی و کاربرد ادبی/عرفانی.
+  - **عروض و شرح هر بیت:** نمایش تقطیع هجایی بصری (`—` / `U`) و افاعیل در حالت آفلاین، و آرایه‌ها و تحلیل عمیق در صورت اتصال GAS.
+  - **معنی و شرح کل شعر:** درون‌مایه، چکیدهٔ پیام، شرح ابیات کلیدی، تصاویر ادبی و واژگان مهم اثر.
+- **آثار مشابه (`poemSimilarity`):** پیشنهاد خودکار شعرهای هم‌وزن، هم‌قافیه و هم‌مضمون در پایین هر اثر با ذکر دلیل شباهت.
+- **ارجاع دقیق به بیت (Deep Link):** کپی متن بیت همراه با پیوند مستقیم (`#/poem/{poet}/{id}?b={index}`) که با گشودن آن، صفحه مستقیماً روی همان بیت اسکرول و برجسته می‌شود.
+
+<details>
+<summary>⌨️ میانبرهای صفحه‌کلید در سامانه و تالار مطالعه</summary>
+
+| کلید | عملکرد |
+| :--- | :--- |
+| `/` یا `Ctrl + K` | گشودن جستجوی سریع سراسری (`Command Palette`) |
+| `→` / `←` | رفتن به شعر پیشین / شعر پسین در همان کتاب |
+| `Z` یا `ظ` | ورود / خروج از حالت خلوت (`Zen Mode`) |
+| `R` یا `ق` | گشودن یک شعر تصادفی از گنجینه |
+| `Esc` | بستن پنل‌های باز یا خروج از حالت خلوت |
+
+</details>
+
+---
+
+### ۲. جستجوی سریع و موتور جستجوی عمیق (`#/search`)
+
+- **جستجوی سریع (`CommandPalette`):** جست‌وجوی آنی در میان نام و دورهٔ ۲۸۰ سخنور، عنوان آثار و مطلع شعرها از هر نقطهٔ برنامه.
+- **موتور جستجوی پس‌زمینه‌ای (Web Worker):** کاوش روان در ۱٬۶۲۱٬۷۰۱ بیت بدون قفل‌کردن رابط کاربری، با چهار حالت:
+  1. هم‌نشینی واژگان در **یک بیت**
+  2. هم‌نشینی واژگان در **یک اثر**
+  3. **عبارت دقیق** (درون گیومه `"..."`)
+  4. جست‌وجوی اختصاصی **قافیه و ردیف**
+- **فیلتر ترکیبی:** محدودسازی هم‌زمان بر اساس سخنور، کتاب، ۷ قالب ادبی، بیش از ۳۰ بحر عروضی کلاسیک و ۸ موضوع، همراه با نرمال‌سازی هوشمند اعراب، تشدید، `ي/ی`، `ك/ک` و نیم‌فاصله.
+
+---
+
+### ۳. جریان هوشمند «برای شما» و اطلس کشف (`#/for-you` · `#/discover`)
+
+- **جریان «برای شما» (کاملاً آفلاین):** تولید جریان پیوستهٔ ابیات بر پایهٔ رفتار مطالعه در مرورگر (مدت مطالعه، کشکول، کپی، کارت‌سازی و بازخورد «بیشتر از این حال‌وهوا / کمتر نشان بده») با ترکیب **۸۰٪ هم‌راستا با ذائقه + ۲۰٪ کشف سخنوران تازه**، به همراه پنل تنظیم و بازنشانی ذائقهٔ مطالعه.
+- **اطلس موضوعی هشت‌گانه:** مرور و مقایسهٔ آثار میان دیوان شاعران در هشت قلمرو **عشق و وصال**، **فراق و حسرت**، **عرفان و سلوک**، **می و ساقی**، **طبیعت و بهار**، **پند و حکمت**، **حماسه و پهلوانی** و **شکایت از روزگار**.
+- **بیت اتفاقی:** انتخاب بیت تصادفی از کل گنجینه یا از دیوان یک سخنور دلخواه.
+
+---
+
+### ۴. تالار مشاعره و تفأل به دیوان حافظ (`#/moshaereh` · `#/fal`)
+
+- **تالار مشاعره:** جدول ۳۲ حرفی (`ا` تا `ی`) برای یافتن ابیات بر پایهٔ حرف آغازین، حرف پایانی یا هر دو هم‌زمان (با فیلتر سخنور)، کلید **قاعدهٔ آوایی «ه» غیرملفوظ** (با رعایت استثناهایی مانند *ماه*، *شاه* و *راه*) و حالت **تمرین مشاعره** زنده با پاسخ فوری سامانه.
+- **تفأل به دیوان حافظ:** آیین فشردن و نگه‌داشتن **مهر تفأل** (یا گشودن تک‌کلیکی) پس از نیت، نمایش غزل همراه با برجسته‌سازی **شاهد فال**، وزن و موضوع، و بخش «تعبیر و شرح فال».
+
+---
+
+### ۵. دستیار شخصی ادب پارسی (`#/assistant`)
+
+- **گفت‌وگوی چندنوبتی مستند:** بازیابی خودکار شواهد از گنجینه (`assistantCorpusRetrieval`) و ارائهٔ پیوند مستقیم به آثار داخل برنامه.
+- **۵ نقش تخصصی و ۳ سطح عمق:** انتخاب نقش از میان *علاقه‌مند مطالعه*، *دانش‌آموز*، *دبیر ادبیات و علوم و فنون*، *پژوهشگر* و *شاعر و ویراستار* در سه سطح *کوتاه و روان*، *متعادل* و *عمیق و پژوهشی* همراه با یادداشت شخصی.
+- **پیوست زمینه و ویراستاری:** ارسال مستقیم هر شعر، بیت یا کارت «برای شما» به گفت‌وگو + ابزار **بررسی نگارشی با نگهبان واژه** (اصلاح خودکار `ي/ك`، نیم‌فاصله و علائم پیش از ارسال با محافظت از واژگان اصیل و قابلیت بازگردانی آنی).
+
+---
+
+### ۶. کشکول شخصی، کارت‌ساز تایپوگرافیک و تایپوگرافی (`#/kashkool`)
+
+- **کشکول شخصی (`IndexedDB`):** ذخیرهٔ ابیات برگزیده با یادداشت اختصاصی، برچسب‌گذاری، جست‌وجو و خروجی/ورودی پشتیبان در قالب `JSON`.
+- **استودیوی کارت‌ساز PNG (HTML5 Canvas):**
+  - تولید تصویر باکیفیت در سه نسبت **استوری ۹:۱۶** (`1080×1920`)، **مربع ۱:۱** (`1080×1080`) و **تصویر زمینه ۱۶:۹** (`1920×1080`).
+  - سه رنگ‌آمیزی (کاغذی، سرو، اناری)، مقیاس قلم قابل‌تنظیم و پشتیبانی ویژه از نمایش چهار مصراع رباعی و دوبیتی.
+- **سفارشی‌سازی قلم و صفحه‌آرایی:** قلم‌های داخلی `Vazirmatn` و `Samim`، امکان بارگذاری فایل فونت دلخواه (`.ttf`, `.otf`, `.woff`, `.woff2`) یا انتخاب فونت نصب‌شده در سیستم، تنظیم اندازهٔ قلم (`۱۴` تا `۲۶` پیکسل) و فاصلهٔ سطرها (`1.70` تا `2.60`).
+
+---
+
+### ۷. بایگانی نسخ خطی، موسیقی‌ها و مشارکت همگانی (`#/resources`)
+
+- **نمای یکپارچهٔ منابع تکمیلی:** جست‌وجو و فیلتر **۴٬۹۰۲** برگ نسخهٔ خطی (با نمایشگر بزرگ‌نمایی و نام کتابخانه) و **۳٬۸۰۴** تصنیف و آهنگ اجراشده (با نام خواننده، آلبوم، سال و پیوند شنیدن).
+- **مشارکت همگانی:** فرم‌های داخلی برای *پیشنهاد افزودن آهنگ*، *ارسال نسخهٔ خطی* و *ثبت اصلاحیه* (در ۵ دستهٔ معنی، عروض، قافیه و ردیف، تصحیح متن و نکتهٔ تحلیلی) با ارزیابی و ثبت در سرور GAS.
+
+---
+
+<a id="design"></a>
+
+## هویت بصری و تایپوگرافی
+
+سیستم طراحی ایوان بر پایهٔ پالت سه‌رنگ ویراسته (`src/styles/tokens.css`) و قلم‌های خودمیزبان (`src/styles/fonts.css`) بنا شده است:
+
+| توکن | حالت روز (کاغذ آهارمهره) | حالت شب‌خوانی (سرو و ابسیدین) | کاربرد |
+| :--- | :--- | :--- | :--- |
+| `--bg-paper` | `#d9d2c2` | `#141d19` | سطح اصلی کاغذ و پس‌زمینه |
+| `--bg-elevated` | `#e6e0d4` | `#1d2923` | کارت‌ها، پنل‌ها و منوها |
+| `--ink-primary` | `#1e1b18` | `#d9d2c2` | متن اصلی و ابیات (کنتراست بالا) |
+| `--accent-jade` | `#2e4e43` | `#6fa38f` | عناصر ساختاری و برجسته‌سازی **قافیه** |
+| `--accent-ruby` | `#732229` | `#d9757d` | تاکید شاعرانه و برجسته‌سازی **ردیف** |
+
+---
+
+<a id="architecture"></a>
+
+## معماری فنی
+
+### پشتهٔ فناوری
+
+| لایه | فناوری‌ها و ابزارها |
+| :--- | :--- |
+| **رابط کاربری** | `React 18.3` · `TypeScript 5.6` · `Vite 5.4` · `lucide-react` · CSS Tokens اختصاصی |
+| **پردازش پس‌زمینه** | `Web Workers` (`searchWorker.ts` و `deepSearchWorker.ts`) |
+| **ذخیره‌سازی محلی** | `IndexedDB` (کشکول و فایل قلم سفارشی) · `localStorage` (ذائقه، تنظیمات مطالعه و تاریخچه) |
+| **گرافیک و خروجی** | `HTML5 Canvas` (`shareCardCanvas.ts`) با قلم‌ها و نشان‌وارهٔ داخلی بدون CORS |
+| **قابلیت PWA** | `vite-plugin-pwa` + Workbox (`NetworkFirst` برای HTML، `StaleWhileRevalidate` برای متادیتا، `CacheFirst` برای شاردهای دیده‌شده تا ۲٬۵۰۰ ورودی) |
+| **مسیریابی و استقرار** | Hash Router (`useHashRouter.ts`) + `base: './'` برای سازگاری کامل با GitHub Pages |
+| **خط لولهٔ داده (ETL)** | `Python 3.10+` · `BeautifulSoup4` · `lxml` · پردازش موازی `ProcessPoolExecutor` |
+| **سرور هوشمند (اختیاری)** | `Google Apps Script` (`Code.gs`) + `Gemini API` + کش خودکار در `Google Sheets` |
+
+### معماری شاردبندی استاتیک (`./public/data/`)
+
+برای آنکه بارگذاری روی میزبانی استاتیک و GitHub Pages سریع و بی‌نیاز از پایگاه‌دادهٔ سمت سرور باشد، کل گنجینه به قطعات JSON کوچک‌تر از **۴۰۰ کیلوبایت** (`MAX_CHUNK_BYTES = 370_000`) تقسیم شده است:
+
+- `manifest.json`: فرادادهٔ ۲۸۰ سخنور، فهرست کتاب‌ها، آمار کلی و نقشهٔ شاردها
+- `poets/{slug}/{book}[_partN].json` و `poets/{slug}/bio.json`: متن اشعار (همراه با نرمال‌سازی جست‌وجو، وزن و ردیف) و زندگی‌نامهٔ شاعر
+- `search/global_index_part{1..104}.json` و `search/{slug}[_partN].json`: نمایه‌های جست‌وجوی سراسری و تک‌شاعری
+- `moshaereh/{letter}.json`: ۳۲ فایل نمایهٔ حرف آغازین و پایانی ابیات برای مشاعره
+- `themes.json` و `glossary_core.json`: داده‌های اطلس موضوعی و فرهنگ لغات آفلاین پایه
+- `enrichment_registry.json` و `enrichment_poems.json`: فهرست نسخ خطی و آثار موسیقایی
+
+### ساختار پوشه‌های پروژه
+
+</div>
+
+```text
+.
+├── .github/workflows/deploy.yml   # پایپ‌لاین ساخت و انتشار خودکار در GitHub Pages
+├── gas/
+│   ├── Code.gs                    # وب‌اپ Google Apps Script (پروکسی Gemini، کش و مشارکت)
+│   └── SETUP.md                   # راهنمای گام‌به‌گام راه‌اندازی GAS
+├── public/
+│   ├── data/                      # گنجینهٔ استاتیک شاردبندی‌شده (manifest، poets، search، moshaereh)
+│   ├── fonts/                     # قلم‌های خودمیزبان Vazirmatn (100–900) و Samim (400/500/700)
+│   ├── manuscripts/               # تصاویر نسخه‌های خطی میزبانی‌شدهٔ محلی
+│   └── *.svg / *.png              # آیکون‌ها و دارایی‌های PWA
+├── scripts/
+│   ├── build_corpus.py            # خط لولهٔ ETL تبدیل EPUB به شاردهای JSON زیر 400KB
+│   ├── prosody_engine.py          # موتور عروض الگوریتمی و تشخیص بحور کلاسیک
+│   ├── reclassify_themes.py       # دسته‌بندی وزن‌دار هشت‌گانهٔ موضوعی
+│   ├── normalize_corpus_typography.py  # نرمال‌سازی رسم‌الخط و نیم‌فاصله با حفظ واژگان
+│   ├── enrich_poet_bios.py        # تکمیل و پیرایش زندگی‌نامهٔ ۲۸۰ سخنور
+│   └── requirements.txt           # وابستگی‌های پایتون (beautifulsoup4, lxml)
+├── src/
+│   ├── components/                # نماها و استودیوها (Reader، Search، Assistant، Moshaereh، Fal، Kashkool، ...)
+│   ├── hooks/                     # مسیریاب Hash و مدیریت تنظیمات مطالعه
+│   ├── services/                  # سرویس‌های گنجینه، IndexedDB، دستیار، تحلیل زبانی و مشارکت
+│   ├── workers/                   # Web Workerهای جست‌وجوی سریع و جست‌وجوی عمیق
+│   ├── utils/                     # موتور عروض سمت کلاینت، کارت‌ساز Canvas، ویراستار و شباهت‌سنجی
+│   ├── styles/                    # توکن‌های طراحی، فونت‌ها و شیوه‌نامه‌های بخش‌ها
+│   └── types/                     # تعاریف TypeScript ساختار گنجینه
+├── .env.example                   # نمونه متغیر محیطی VITE_GAS_ENDPOINT
+├── index.html                     # سند پایه (RTL، متادیتای PWA و پیش‌رنگ کاغذ)
+├── package.json                   # اسکریپت‌ها و وابستگی‌های فرانت‌اند
+└── vite.config.ts                 # پیکربندی Vite و Workbox PWA
+```
+
+<div dir="rtl">
+
+---
+
+<a id="quickstart"></a>
+
+## راه‌اندازی محلی
+
+### پیش‌نیازها
+
+- **Node.js** نسخهٔ `18+` (نسخهٔ `20` پیشنهاد می‌شود)
+- **Python** نسخهٔ `3.10+` *(فقط در صورتی که بخواهید گنجینه را از فایل‌های `.epub` بازسازی کنید)*
+
+### ۱. نصب وابستگی‌ها و اجرای محیط توسعه
+
+</div>
+
 ```bash
 npm install
 npm run dev
 ```
 
-### 2. Production Build & Preview
+<div dir="rtl">
+
+### ۲. بررسی تایپ‌ها، ساخت نسخهٔ نهایی و پیش‌نمایش
+
+</div>
+
 ```bash
+npm run typecheck
 npm run build
 npm run preview
 ```
 
----
-
-## Adding New `.epub` Collections & Rebuilding the Corpus
-
-Raw `.epub` archives live in `./raw_epubs/` (gitignored so heavy source files stay local while optimized `./public/data/` shards deploy cleanly).
-
-1. Drop one or more Ganjoor-compatible `.epub` files into `./raw_epubs/`.
-2. Ensure Python ETL dependencies (`beautifulsoup4`, `lxml`) are installed:
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -r scripts/requirements.txt
-   ```
-3. Run the deterministic ETL & prosody pipeline:
-   ```bash
-   python3 scripts/build_corpus.py
-   ```
-   This regenerates `./public/data/manifest.json`, sharded `./public/data/poets/...`, `./public/data/moshaereh/...`, `./public/data/themes.json`, and `./public/data/search/...` (preserving `./public/data/glossary_core.json`).
-4. Rebuild and push `./public/data/` to deploy.
+<div dir="rtl">
 
 ---
 
-## Optional Google Apps Script (GAS) Linguistic Proxy
+<a id="etl"></a>
 
-The app runs **100% offline** out of the box. To enable on-demand AI word meanings, deep couplet scansion/rhetorical devices, and Fal-e Hafez commentary with automatic Google Sheets caching:
+## خط لولهٔ داده و بازسازی گنجینه
 
-1. Follow the step-by-step instructions in [`./gas/SETUP.md`](./gas/SETUP.md) to deploy `./gas/Code.gs`.
-2. Set your deployed Web App URL in `VITE_GAS_ENDPOINT` inside `.env` (for local builds) or GitHub Repository Variables (for GitHub Pages deployment) so all users share the same fixed backend.
+فایل‌های خام `.epub` (سازگار با ساختار گنجور) در پوشهٔ `./raw_epubs/` قرار می‌گیرند (این پوشه در `.gitignore` است تا مخزن سبک بماند و تنها خروجی بهینه‌شدهٔ `./public/data/` منتشر شود).
+
+۱. فایل‌های `.epub` را در `./raw_epubs/` قرار دهید و محیط مجازی پایتون را آماده کنید:
+
+</div>
+
+```bash
+python -m venv .venv
+# در لینوکس/مک: source .venv/bin/activate
+# در ویندوز (PowerShell): .venv\Scripts\Activate.ps1
+pip install -r scripts/requirements.txt
+```
+
+<div dir="rtl">
+
+۲. خط لولهٔ قطعی ETL و تحلیل عروضی را اجرا کنید:
+
+</div>
+
+```bash
+python scripts/build_corpus.py
+```
+
+<div dir="rtl">
+
+این اسکریپت فایل‌های `manifest.json`، `poets/...`، `moshaereh/...`، `themes.json` و `search/...` را بازتولید می‌کند (در حالی که `glossary_core.json` حفظ می‌شود). در صورت نیاز می‌توانید اسکریپت‌های تکمیلی را نیز به‌ترتیب اجرا کنید:
+
+- `python scripts/reclassify_themes.py` — بازطبقه‌بندی موضوعی دقیق با وزن‌دهی سه‌سطحی واژگان
+- `python scripts/normalize_corpus_typography.py` — یکسان‌سازی رسم‌الخط فارسی و نیم‌فاصله با بررسی خط‌به‌خط حفظ واژگان
+- `python scripts/enrich_poet_bios.py` — تولید و تکمیل زندگی‌نامهٔ سخنوران (`poets/{slug}/bio.json`)
 
 ---
 
-## Deploying to GitHub Pages
+<a id="deploy"></a>
 
-1. Push your repository to GitHub on the `main` branch.
-2. In your repository settings, go to **Settings → Pages** and set **Source** to **GitHub Actions**.
-3. *(Optional)* Add `VITE_GAS_ENDPOINT` under **Settings → Secrets and variables → Actions → Variables**.
-4. Every push to `main` triggers `.github/workflows/deploy.yml`, which runs `npm run build` (`base: './'`) and publishes `./dist` to GitHub Pages automatically.
+## سرور هوشمند اختیاری و استقرار
+
+### اتصال بک‌اند Google Apps Script (اختیاری)
+
+برنامه بدون هیچ سروری و کاملاً آفلاین کار می‌کند. برای فعال‌سازی معنی بافتی واژگان، تحلیل عمیق عروض و آرایه، تعبیر هوشمند فال حافظ، دستیار شخصی ادب پارسی و ثبت مشارکت‌های عمومی با کش خودکار در **Google Sheets**:
+
+1. مراحل گام‌به‌گام [`./gas/SETUP.md`](./gas/SETUP.md) را دنبال کنید و `./gas/Code.gs` را به‌صورت Web App منتشر نمایید.
+2. آدرس Web App (`/exec`) را در متغیر `VITE_GAS_ENDPOINT` داخل فایل `.env` (مطابق [`.env.example`](./.env.example)) یا در متغیرهای مخزن گیت‌هاب قرار دهید، یا مستقیماً در ثابت `FIXED_GAS_ENDPOINT` در [`src/services/linguisticService.ts`](./src/services/linguisticService.ts) تنظیم کنید.
+3. کلید `GEMINI_API_KEY` تنها در **Script Properties** گوگل اپس‌اسکریپت ذخیره می‌شود و هرگز در کد کلاینت قرار نمی‌گیرد. `Code.gs` همچنین جدول‌های `Cache_Glossary`، `Cache_Analyses`، `Cache_Fal` و `Community_Contributions` را خودکار ایجاد می‌کند و برای گفت‌وگوی دستیار محدودیت نرخ ۱۵ درخواست در ۱۰ دقیقه را اعمال می‌نماید.
+
+### استقرار خودکار در GitHub Pages
+
+1. مخزن را روی شاخهٔ `main` به GitHub ارسال (Push) کنید.
+2. در تنظیمات مخزن به **Settings → Pages** بروید و **Source** را روی **GitHub Actions** بگذارید.
+3. *(اختیاری)* متغیر `VITE_GAS_ENDPOINT` را در **Settings → Secrets and variables → Actions → Variables** ثبت کنید.
+4. با هر Push به `main`، گردش‌کار [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) اجرا شده، `npm run build` را با پیکربندی `base: './'` اجرا می‌کند و پوشهٔ `./dist` را روی GitHub Pages منتشر می‌سازد.
+
+</div>
+
+---
+
+<details>
+<summary>🇬🇧 English Technical Overview (Click to expand)</summary>
+
+**Iwan (ایوان)** is an offline-first, zero-CDN Persian poetry reading and research PWA built with **React 18**, **TypeScript**, and **Vite 5**.
+
+- **Corpus Scale:** 280 poets · 142,534 works across 7 literary forms · 1,621,701 couplets · 133,561 meter-tagged poems · 72,429 radif-tagged poems · 4,902 manuscript leaves · 3,804 musical adaptations.
+- **Zero-CDN & Offline PWA:** Self-hosted `Vazirmatn` & `Samim` `.ttf` fonts, local manuscript images, and `< 400 KB` sharded static JSON data under `./public/data/` cached via Workbox (`vite-plugin-pwa`).
+- **Studios & Engines:**
+  - Critical Edition Reader with desktop 3-column layout, Zen mode (`Z`), Qafieh/Radif color highlighter, offline algorithmic scansion (`clientProsody.ts`), display-only orthography cleanup, similar poems recommender, and deep-linked couplet citations (`?b=N`).
+  - Web Worker Full-Text & Multi-Faceted Search (`searchWorker.ts` / `deepSearchWorker.ts`) across 1.62M+ couplets.
+  - Offline "For You" feed (`forYouEngine.ts`), 8-theme Discovery Atlas, 32-letter Mosha'ereh studio with silent-`ه` phonetics, and Fal-e Hafez ritual studio.
+  - Personal Kashkool (`IndexedDB` + JSON backup), HTML5 Canvas PNG Share Card generator (`9:16`, `1:1`, `16:9`), and custom font uploader.
+  - Optional **Google Apps Script + Gemini** backend (`./gas/Code.gs`) with Google Sheets caching (`Cache_Glossary`, `Cache_Analyses`, `Cache_Fal`), community contribution moderation, and a 5-role Personal Literary Assistant.
+
+</details>
